@@ -1,0 +1,54 @@
+From 5bc38248e6706b8a401bc82003478ba26391b078 Mon Sep 17 00:00:00 2001
+From: Davidson K <davidson.kumaresan@arm.com>
+Date: Mon, 11 Mar 2024 19:30:33 +0530
+Subject: [PATCH 20/20] tc2: disable psci mem_protect
+
+mem_protect is used during the system_reset2 PSCI call.  It writes to
+nor flash and it causes page translation fault.  This is a hack to
+remove the mem_protect feature as we didn't spend time to find the root
+cause of it.
+
+Signed-off-by: Davidson K <davidson.kumaresan@arm.com>
+---
+ plat/arm/board/tc/include/platform_def.h | 2 +-
+ plat/arm/board/tc/platform.mk            | 2 --
+ 2 files changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/plat/arm/board/tc/include/platform_def.h b/plat/arm/board/tc/include/platform_def.h
+index eb7415e03..1d2054fd1 100644
+--- a/plat/arm/board/tc/include/platform_def.h
++++ b/plat/arm/board/tc/include/platform_def.h
+@@ -236,9 +236,9 @@
+  * This variable is stored in a non-secure flash because some ARM reference
+  * platforms do not have secure NVRAM. Real systems that provided MEM_PROTECT
+  * support must use a secure NVRAM to store the PSCI MEM_PROTECT definitions.
+- */
+ #define PLAT_ARM_MEM_PROT_ADDR		(V2M_FLASH0_BASE + \
+ 					 V2M_FLASH0_SIZE - V2M_FLASH_BLOCK_SIZE)
++ */
+ 
+ /* Secure Watchdog Constants */
+ #define SBSA_SECURE_WDOG_CONTROL_BASE	UL(0x2A480000)
+diff --git a/plat/arm/board/tc/platform.mk b/plat/arm/board/tc/platform.mk
+index 78c6dda3f..0e601a315 100644
+--- a/plat/arm/board/tc/platform.mk
++++ b/plat/arm/board/tc/platform.mk
+@@ -106,7 +106,6 @@ BL2_SOURCES		+=	${TC_BASE}/tc_security.c	\
+ 				lib/utils/mem_region.c			\
+ 				drivers/arm/tzc/tzc400.c		\
+ 				plat/arm/common/arm_tzc400.c		\
+-				plat/arm/common/arm_nor_psci_mem_protect.c \
+ 				plat/arm/common/aarch64/arm_bl2_mem_params_desc.c
+ 
+ BL31_SOURCES		+=	${INTERCONNECT_SOURCES}	\
+@@ -118,7 +117,6 @@ BL31_SOURCES		+=	${INTERCONNECT_SOURCES}	\
+ 				lib/fconf/fconf_dyn_cfg_getter.c	\
+ 				drivers/cfi/v2m/v2m_flash.c		\
+ 				lib/utils/mem_region.c			\
+-				plat/arm/common/arm_nor_psci_mem_protect.c	\
+ 				drivers/arm/sbsa/sbsa.c
+ 
+ BL31_SOURCES		+=	${FDT_WRAPPERS_SOURCES}
+-- 
+2.34.1
+

@@ -1,0 +1,374 @@
+From 74d6b87a78029240824c0bdc2a4b5a1ceee858fd Mon Sep 17 00:00:00 2001
+From: Prabin CA <prabin.ca@arm.com>
+Date: Tue, 12 Dec 2023 12:06:25 +0530
+Subject: [PATCH 2/4] Platform/ARM/Tc: Add PlatformDxe driver support
+
+This patch adds the PlatformDxe Driver for Tc platform. It includes the
+registration of the ramdisk device, virtio blk and virtio net devices.
+
+Signed-off-by: Prabin CA <prabin.ca@arm.com>
+Change-Id: Iedd58f91a193ccdcb86fce59dc83332d23c1918a
+---
+ .../Tc/Drivers/PlatformDxe/PlatformDxeFvp.c   |  85 +++++++++
+ .../Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf |  51 ++++++
+ .../Tc/Drivers/PlatformDxe/VirtioDevices.c    | 173 ++++++++++++++++++
+ .../Tc/Include/Guid/TcVirtioDevicesFormSet.h  |  17 ++
+ 4 files changed, 326 insertions(+)
+ create mode 100644 Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.c
+ create mode 100644 Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf
+ create mode 100644 Platform/ARM/Tc/Drivers/PlatformDxe/VirtioDevices.c
+ create mode 100644 Platform/ARM/Tc/Include/Guid/TcVirtioDevicesFormSet.h
+
+diff --git a/Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.c b/Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.c
+new file mode 100644
+index 00000000..3384a531
+--- /dev/null
++++ b/Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.c
+@@ -0,0 +1,85 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include <Library/AcpiLib.h>
++#include <Library/DebugLib.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Protocol/RamDisk.h>
++
++VOID
++InitVirtioDevices (
++  VOID
++  );
++
++/**
++  Entrypoint of Platform Dxe Driver
++
++  @param  ImageHandle[in]       The firmware allocated handle for the EFI image.
++  @param  SystemTable[in]       A pointer to the EFI System Table.
++
++  @retval EFI_SUCCESS           The entry point is executed successfully.
++**/
++EFI_STATUS
++EFIAPI
++ArmTcEntryPoint (
++  IN EFI_HANDLE         ImageHandle,
++  IN EFI_SYSTEM_TABLE   *SystemTable
++  )
++{
++  EFI_STATUS                 Status;
++  EFI_RAM_DISK_PROTOCOL      *RamDisk;
++  EFI_DEVICE_PATH_PROTOCOL   *DevicePath;
++
++  Status = EFI_SUCCESS;
++
++  Status = LocateAndInstallAcpiFromFv (&gArmTcAcpiTablesGuid);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((
++      DEBUG_ERROR,
++      "%a: Failed to install ACPI tables\n",
++      __func__
++      ));
++    return Status;
++  }
++
++  InitVirtioDevices ();
++
++  if (FeaturePcdGet (PcdRamDiskSupported)) {
++    Status = gBS->LocateProtocol (
++                    &gEfiRamDiskProtocolGuid,
++                    NULL,
++                    (VOID **)&RamDisk
++                    );
++    if (EFI_ERROR (Status)) {
++      DEBUG ((
++        DEBUG_ERROR,
++        "Couldn't find the RAM Disk protocol %r\n",
++        __func__,
++        Status
++        ));
++      return Status;
++    }
++
++    Status = RamDisk->Register (
++                        (UINTN)PcdGet32 (PcdRamDiskBase),
++                        (UINTN)PcdGet32 (PcdRamDiskSize),
++                        &gEfiVirtualCdGuid,
++                        NULL,
++                        &DevicePath
++                        );
++    if (EFI_ERROR (Status)) {
++      DEBUG ((
++        DEBUG_ERROR,
++        "%a: Failed to register RAM Disk - %r\n",
++        __func__,
++        Status
++        ));
++    }
++  }
++
++  return Status;
++}
+diff --git a/Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf b/Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf
+new file mode 100644
+index 00000000..b85093b6
+--- /dev/null
++++ b/Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf
+@@ -0,0 +1,51 @@
++## @file
++#  Platform DXE driver for Tc Platform
++#
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++#
++##
++
++[Defines]
++  INF_VERSION                    = 0x0001001B
++  BASE_NAME                      = PlatformDxe
++  FILE_GUID                      = 11FC8B5A-377D-47A8-AEE9-0093D3D3407F
++  MODULE_TYPE                    = DXE_DRIVER
++  VERSION_STRING                 = 1.0
++  ENTRY_POINT                    = ArmTcEntryPoint
++
++[Sources.common]
++  PlatformDxeFvp.c
++  VirtioDevices.c
++
++[Packages]
++  EmbeddedPkg/EmbeddedPkg.dec
++  MdePkg/MdePkg.dec
++  OvmfPkg/OvmfPkg.dec
++  Platform/ARM/Tc/Tc.dec
++
++[LibraryClasses]
++  AcpiLib
++  UefiDriverEntryPoint
++  VirtioMmioDeviceLib
++
++[Protocols]
++  gEfiRamDiskProtocolGuid
++
++[Guids]
++  gArmTcAcpiTablesGuid
++
++[FeaturePcd]
++  gArmTcTokenSpaceGuid.PcdRamDiskSupported
++  gArmTcTokenSpaceGuid.PcdVirtioBlkSupported
++  gArmTcTokenSpaceGuid.PcdVirtioNetSupported
++
++[FixedPcd]
++  gArmTcTokenSpaceGuid.PcdRamDiskBase
++  gArmTcTokenSpaceGuid.PcdRamDiskSize
++  gArmTcTokenSpaceGuid.PcdVirtioBlkBaseAddress
++  gArmTcTokenSpaceGuid.PcdVirtioNetBaseAddress
++
++[Depex]
++  gEfiRamDiskProtocolGuid
+diff --git a/Platform/ARM/Tc/Drivers/PlatformDxe/VirtioDevices.c b/Platform/ARM/Tc/Drivers/PlatformDxe/VirtioDevices.c
+new file mode 100644
+index 00000000..127b6ba1
+--- /dev/null
++++ b/Platform/ARM/Tc/Drivers/PlatformDxe/VirtioDevices.c
+@@ -0,0 +1,173 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include <Guid/TcVirtioDevicesFormSet.h>
++#include <Library/DebugLib.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Library/VirtioMmioDeviceLib.h>
++
++#pragma pack (1)
++typedef struct {
++  VENDOR_DEVICE_PATH                  VendorDevicePath;
++  EFI_DEVICE_PATH_PROTOCOL            End;
++} VIRTIO_DEVICE_PATH;
++#pragma pack ()
++
++STATIC VIRTIO_DEVICE_PATH mVirtioBlockDevicePath =
++{
++  {
++    {
++      HARDWARE_DEVICE_PATH,
++      HW_VENDOR_DP,
++      {
++        (UINT8)(sizeof (VENDOR_DEVICE_PATH)),
++        (UINT8)((sizeof (VENDOR_DEVICE_PATH)) >> 8)
++      }
++    },
++    TC_VIRTIO_BLOCK_GUID,
++  },
++  {
++    END_DEVICE_PATH_TYPE,
++    END_ENTIRE_DEVICE_PATH_SUBTYPE,
++    {
++      sizeof (EFI_DEVICE_PATH_PROTOCOL),
++      0
++    }
++  }
++};
++
++STATIC VIRTIO_DEVICE_PATH mVirtioNetDevicePath =
++{
++  {
++    {
++      HARDWARE_DEVICE_PATH,
++      HW_VENDOR_DP,
++      {
++        (UINT8)(sizeof (VENDOR_DEVICE_PATH)),
++        (UINT8)((sizeof (VENDOR_DEVICE_PATH)) >> 8)
++      }
++    },
++    TC_VIRTIO_NET_GUID,
++  },
++  {
++    END_DEVICE_PATH_TYPE,
++    END_ENTIRE_DEVICE_PATH_SUBTYPE,
++    {
++      sizeof (EFI_DEVICE_PATH_PROTOCOL),
++      0
++    }
++  }
++};
++
++/**
++  Initialize platform Virtio devices.
++
++**/
++VOID
++InitVirtioDevices (
++  VOID
++  )
++{
++  EFI_STATUS Status;
++  EFI_HANDLE mVirtIoBlkController;
++  EFI_HANDLE mVirtIoNetController;
++
++  mVirtIoBlkController = NULL;
++  mVirtIoNetController = NULL;
++
++  // Install protocol interface for storage device
++  if (FeaturePcdGet (PcdVirtioBlkSupported)) {
++
++    Status = gBS->InstallProtocolInterface (
++                    &mVirtIoBlkController,
++                    &gEfiDevicePathProtocolGuid,
++                    EFI_NATIVE_INTERFACE,
++                    &mVirtioBlockDevicePath
++                    );
++    if (EFI_ERROR (Status)) {
++      DEBUG ((
++        DEBUG_ERROR,
++        "%a: Failed to install EFI_DEVICE_PATH protocol "
++        "for Virtio Block device (Status = %r)\n",
++        __func__,
++        Status
++        ));
++    } else {
++      // Declare the Virtio BlockIo device
++      Status = VirtioMmioInstallDevice (
++                 FixedPcdGet32 (PcdVirtioBlkBaseAddress),
++                 mVirtIoBlkController
++                 );
++      if (EFI_ERROR (Status)) {
++        DEBUG ((
++          DEBUG_ERROR,
++          "%a: Unable to find Virtio Block MMIO device "
++          "(Status = %r)\n",
++          __func__,
++          Status
++          ));
++        gBS->UninstallProtocolInterface (
++               mVirtIoBlkController,
++               &gEfiDevicePathProtocolGuid,
++               &mVirtioBlockDevicePath
++               );
++      } else {
++        DEBUG ((
++          DEBUG_INIT,
++          "%a: Installed Virtio Block device\n",
++          __func__
++          ));
++      }
++    }
++  }
++
++  // Install protocol interface for network device
++  if (FeaturePcdGet (PcdVirtioNetSupported)) {
++
++    Status = gBS->InstallProtocolInterface (
++                    &mVirtIoNetController,
++                    &gEfiDevicePathProtocolGuid,
++                    EFI_NATIVE_INTERFACE,
++                    &mVirtioNetDevicePath
++                    );
++    if (EFI_ERROR (Status)) {
++      DEBUG ((
++        DEBUG_ERROR,
++        "%a: Failed to install EFI_DEVICE_PATH protocol "
++        "for Virtio Net (Status = %r)\n",
++        __func__,
++        Status
++        ));
++    } else {
++      // Declare the Virtio Net device
++      Status = VirtioMmioInstallDevice (
++                 FixedPcdGet32 (PcdVirtioNetBaseAddress),
++                 mVirtIoNetController
++                 );
++      if (EFI_ERROR (Status)) {
++        DEBUG ((
++          DEBUG_ERROR,
++          "%a: Unable to find Virtio Block MMIO device "
++          "(Status == %r)\n",
++          __func__,
++          Status
++          ));
++        gBS->UninstallProtocolInterface (
++               mVirtIoNetController,
++               &gEfiDevicePathProtocolGuid,
++               &mVirtioNetDevicePath
++               );
++      } else {
++        DEBUG ((
++          DEBUG_INIT,
++          "%a: Installed Virtio Net\n",
++          __func__
++          ));
++      }
++    }
++  }
++}
+diff --git a/Platform/ARM/Tc/Include/Guid/TcVirtioDevicesFormSet.h b/Platform/ARM/Tc/Include/Guid/TcVirtioDevicesFormSet.h
+new file mode 100644
+index 00000000..928ccb9a
+--- /dev/null
++++ b/Platform/ARM/Tc/Include/Guid/TcVirtioDevicesFormSet.h
+@@ -0,0 +1,17 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#ifndef  TC_VIRTIO_DEVICES_FORMSET_H_
++#define  TC_VIRTIO_DEVICES_FORMSET_H_
++
++#define TC_VIRTIO_BLOCK_GUID  \
++  { 0x3B6E62D0, 0x9346, 0x4E1A, { 0xBA, 0x1E, 0xCB, 0x01, 0xC3, 0x28, 0x4A, 0x00 } }
++
++#define TC_VIRTIO_NET_GUID  \
++  { 0x8B428575, 0xD09C, 0x45EE, { 0xAC, 0x98, 0xB1, 0x36, 0xBE, 0xD7, 0x70, 0x2B } }
++
++#endif //TC_VIRTIO_DEVICES_FORMSET_H_
+-- 
+2.34.1
+

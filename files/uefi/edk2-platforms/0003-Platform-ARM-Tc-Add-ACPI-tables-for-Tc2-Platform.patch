@@ -1,0 +1,1506 @@
+From 587338bd99b8373e66e3bf121f907f6b7e750a1b Mon Sep 17 00:00:00 2001
+From: Prabin CA <prabin.ca@arm.com>
+Date: Thu, 14 Dec 2023 22:54:55 +0530
+Subject: [PATCH 3/4] Platform/ARM/Tc: Add ACPI tables for Tc2 Platform
+
+Tc2 is the next platform in the Arm's reference design platform series.
+This platform includes 8 CPUs with a DSU connect. There is 8 CPU per
+cluster in the system, it have only one clusters in this platform.
+In preparation for adding support for this platform, add the initial set
+of ACPI tables to boot a operating system on this platform.
+
+Signed-off-by: Prabin CA <prabin.ca@arm.com>
+Change-Id: I8c99a4982b852eafa8dc3b8b3ea34ddf303daca4
+---
+ Platform/ARM/Tc/AcpiTables/Dbg2.aslc         | 102 ++++++
+ Platform/ARM/Tc/AcpiTables/Fadt.aslc         |  90 +++++
+ Platform/ARM/Tc/AcpiTables/Gtdt.aslc         | 159 +++++++++
+ Platform/ARM/Tc/AcpiTables/Spcr.aslc         |  78 +++++
+ Platform/ARM/Tc/AcpiTables/SsdtRos.asl       | 103 ++++++
+ Platform/ARM/Tc/AcpiTables/Tc2/Dsdt.asl      |  80 +++++
+ Platform/ARM/Tc/AcpiTables/Tc2/Madt.aslc     |  94 ++++++
+ Platform/ARM/Tc/AcpiTables/Tc2/Pptt.aslc     | 304 +++++++++++++++++
+ Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf |  65 ++++
+ Platform/ARM/Tc/Include/TcAcpiHeader.h       | 332 +++++++++++++++++++
+ 10 files changed, 1407 insertions(+)
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Dbg2.aslc
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Fadt.aslc
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Gtdt.aslc
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Spcr.aslc
+ create mode 100644 Platform/ARM/Tc/AcpiTables/SsdtRos.asl
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Tc2/Dsdt.asl
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Tc2/Madt.aslc
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Tc2/Pptt.aslc
+ create mode 100644 Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf
+ create mode 100644 Platform/ARM/Tc/Include/TcAcpiHeader.h
+
+diff --git a/Platform/ARM/Tc/AcpiTables/Dbg2.aslc b/Platform/ARM/Tc/AcpiTables/Dbg2.aslc
+new file mode 100644
+index 00000000..e7eff9e3
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Dbg2.aslc
+@@ -0,0 +1,102 @@
++/** @file
++  Debug Port Table 2 (DBPG2)
++
++  Debug Port Table 2 is used in platform firmware to describe the debug
++  ports available on the system to the OS. The reference design platforms use
++  the non-secure UART port in the compute subsystem as the debug port.
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  @par Specification Reference:
++    - https://docs.microsoft.com/en-us/windows-hardware/drivers/bringup
++      /acpi-debug-port-table
++**/
++
++#include <IndustryStandard/DebugPort2Table.h>
++#include <Library/AcpiLib.h>
++#include "TcAcpiHeader.h"
++
++#define TC_DBG2_NUM_DEBUG_PORTS           1
++#define TC_DBG2_NUM_GAS                   1
++#define TC_DBG2_NS_STR_LENGTH             12
++#define TC_PL011_REGISTER_SPACE           0x1000
++
++#pragma pack(1)
++typedef struct {
++  EFI_ACPI_DBG2_DEBUG_DEVICE_INFORMATION_STRUCT Dbg2Device;
++  EFI_ACPI_6_4_GENERIC_ADDRESS_STRUCTURE        BaseAddressRegister;
++  UINT32                                        AddressSize;
++  UINT8                                         NameSpaceString[TC_DBG2_NS_STR_LENGTH];
++} DBG2_DEBUG_DEVICE_INFORMATION;
++
++typedef struct {
++  EFI_ACPI_DEBUG_PORT_2_DESCRIPTION_TABLE       Description;
++  DBG2_DEBUG_DEVICE_INFORMATION                 Dbg2DeviceInfo[TC_DBG2_NUM_DEBUG_PORTS];
++} DBG2_TABLE;
++#pragma pack()
++
++#define DBG2_DEBUG_PORT_DDI(NumReg, SubType, UartBase,                         \
++  UartAddrLen, UartNameStr) {                                                  \
++  {                                                                            \
++    /* UINT8     Revision */                                                   \
++    EFI_ACPI_DBG2_DEBUG_DEVICE_INFORMATION_STRUCT_REVISION,                    \
++    /* UINT16    Length */                                                     \
++    sizeof (DBG2_DEBUG_DEVICE_INFORMATION),                                    \
++    /* UINT8     NumberofGenericAddressRegisters */                            \
++    NumReg,                                                                    \
++    /* UINT16    NameSpaceStringLength */                                      \
++    TC_DBG2_NS_STR_LENGTH,                                                     \
++    /* UINT16    NameSpaceStringOffset */                                      \
++    OFFSET_OF (DBG2_DEBUG_DEVICE_INFORMATION, NameSpaceString),                \
++    /* UINT16    OemDataLength */                                              \
++    0,                                                                         \
++    /* UINT16    OemDataOffset */                                              \
++    0,                                                                         \
++    /* UINT16    Port Type */                                                  \
++    EFI_ACPI_DBG2_PORT_TYPE_SERIAL,                                            \
++    /* UINT16    Port Subtype */                                               \
++    SubType,                                                                   \
++    /* UINT8     Reserved[2] */                                                \
++    { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },                        \
++    /* UINT16    BaseAddressRegister Offset */                                 \
++    OFFSET_OF (DBG2_DEBUG_DEVICE_INFORMATION, BaseAddressRegister),            \
++    /* UINT16    AddressSize Offset */                                         \
++    OFFSET_OF (DBG2_DEBUG_DEVICE_INFORMATION, AddressSize)                     \
++  },                                                                           \
++  /* EFI_ACPI_6_4_GENERIC_ADDRESS_STRUCTURE BaseAddressRegister */             \
++  ARM_GAS32 (UartBase),                                                        \
++  /* UINT32  AddressSize */                                                    \
++  UartAddrLen,                                                                 \
++  /* UINT8   NameSpaceString[MAX_DBG2_NAME_LEN] */                             \
++  UartNameStr                                                                  \
++}
++
++STATIC DBG2_TABLE Dbg2 = {
++  {
++    ARM_ACPI_HEADER (
++      EFI_ACPI_6_4_DEBUG_PORT_2_TABLE_SIGNATURE,
++      DBG2_TABLE,
++      EFI_ACPI_DBG2_DEBUG_DEVICE_INFORMATION_STRUCT_REVISION
++    ),
++    OFFSET_OF (DBG2_TABLE, Dbg2DeviceInfo),
++    TC_DBG2_NUM_DEBUG_PORTS
++  },
++  {
++    // Kernel Debug Port
++    DBG2_DEBUG_PORT_DDI (
++      TC_DBG2_NUM_GAS,
++      EFI_ACPI_DBG2_PORT_SUBTYPE_SERIAL_ARM_PL011_UART,
++      FixedPcdGet64 (PcdSerialDbgRegisterBase),
++      TC_PL011_REGISTER_SPACE,
++      "\\_SB.COM0"
++    )
++  }
++};
++
++//
++// Reference the table being generated to prevent the optimizer from removing
++// the data structure from the executable
++//
++VOID* CONST ReferenceAcpiTable = &Dbg2;
+diff --git a/Platform/ARM/Tc/AcpiTables/Fadt.aslc b/Platform/ARM/Tc/AcpiTables/Fadt.aslc
+new file mode 100644
+index 00000000..9ee2121e
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Fadt.aslc
+@@ -0,0 +1,90 @@
++/** @file
++  Fixed ACPI Description Table (FADT)
++
++  FADT defines various fixed hardware ACPI information vital to an ACPI
++  compatible OS. FADT also has a pointer to the DSDT that contains the
++  Differentiated Definition Block, which in turn provides variable information
++  to an ACPI-compatible OS concerning the base system design.
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  @par Specification Reference:
++    - ACPI 6.4, Chapter 5, Section 5.2.9, Fixed ACPI Description Table
++**/
++
++#include <Library/AcpiLib.h>
++#include "TcAcpiHeader.h"
++
++STATIC EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE Fadt = {
++  ARM_ACPI_HEADER (
++    EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE_SIGNATURE,
++    EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE,
++    EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE_REVISION
++  ),
++  0,                                     // UINT32     FirmwareCtrl
++  0,                                     // UINT32     Dsdt
++  EFI_ACPI_RESERVED_BYTE,                // UINT8      Reserved0
++  EFI_ACPI_6_4_PM_PROFILE_ENTERPRISE_SERVER,
++                                         // UINT8      PreferredPmProfile
++  0,                                     // UINT16     SciInt
++  0,                                     // UINT32     SmiCmd
++  0,                                     // UINT8      AcpiEnable
++  0,                                     // UINT8      AcpiDisable
++  0,                                     // UINT8      S4BiosReq
++  0,                                     // UINT8      PstateCnt
++  0,                                     // UINT32     Pm1aEvtBlk
++  0,                                     // UINT32     Pm1bEvtBlk
++  0,                                     // UINT32     Pm1aCntBlk
++  0,                                     // UINT32     Pm1bCntBlk
++  0,                                     // UINT32     Pm2CntBlk
++  0,                                     // UINT32     PmTmrBlk
++  0,                                     // UINT32     Gpe0Blk
++  0,                                     // UINT32     Gpe1Blk
++  0,                                     // UINT8      Pm1EvtLen
++  0,                                     // UINT8      Pm1CntLen
++  0,                                     // UINT8      Pm2CntLen
++  0,                                     // UINT8      PmTmrLen
++  0,                                     // UINT8      Gpe0BlkLen
++  0,                                     // UINT8      Gpe1BlkLen
++  0,                                     // UINT8      Gpe1Base
++  0,                                     // UINT8      CstCnt
++  0,                                     // UINT16     PLvl2Lat
++  0,                                     // UINT16     PLvl3Lat
++  0,                                     // UINT16     FlushSize
++  0,                                     // UINT16     FlushStride
++  0,                                     // UINT8      DutyOffset
++  0,                                     // UINT8      DutyWidth
++  0,                                     // UINT8      DayAlrm
++  0,                                     // UINT8      MonAlrm
++  0,                                     // UINT8      Century
++  0,                                     // UINT16     IaPcBootArch
++  0,                                     // UINT8      Reserved1
++  EFI_ACPI_6_4_HW_REDUCED_ACPI | EFI_ACPI_6_4_LOW_POWER_S0_IDLE_CAPABLE,
++                                         // UINT32     Flags
++  NULL_GAS,                              // GAS        ResetReg
++  0,                                     // UINT8      ResetValue
++  EFI_ACPI_6_4_ARM_PSCI_COMPLIANT,       // UINT16     ArmBootArchFlags
++  EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE_MINOR_REVISION,
++                                         // UINT8      MinorRevision
++  0,                                     // UINT64     XFirmwareCtrl
++  0,                                     // UINT64     XDsdt
++  NULL_GAS,                              // GAS        XPm1aEvtBlk
++  NULL_GAS,                              // GAS        XPm1bEvtBlk
++  NULL_GAS,                              // GAS        XPm1aCntBlk
++  NULL_GAS,                              // GAS        XPm1bCntBlk
++  NULL_GAS,                              // GAS        XPm2CntBlk
++  NULL_GAS,                              // GAS        XPmTmrBlk
++  NULL_GAS,                              // GAS        XGpe0Blk
++  NULL_GAS,                              // GAS        XGpe1Blk
++  NULL_GAS,                              // GAS        SleepControlReg
++  NULL_GAS,                              // GAS        SleepStatusReg
++  0                                      // UINT64     HypervisorVendorIdentity;
++};
++
++//
++// Reference the table being generated to prevent the optimizer from removing
++// the data structure from the executable
++//
++VOID* CONST ReferenceAcpiTable = &Fadt;
+diff --git a/Platform/ARM/Tc/AcpiTables/Gtdt.aslc b/Platform/ARM/Tc/AcpiTables/Gtdt.aslc
+new file mode 100644
+index 00000000..cfd6fe5a
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Gtdt.aslc
+@@ -0,0 +1,159 @@
++/** @file
++  Generic Timer Description Table (GTDT)
++
++  GTDT provides OSPM with information about a system’s Generic Timers
++  configuration. This table lists the watchdog and generic timer instances
++  available on the reference design platforms.
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  @par Specification Reference:
++    - ACPI 6.4, Chapter 5, Section 5.2.24, Generic Timer Description Table
++**/
++
++#include <Library/AcpiLib.h>
++#include <Library/PcdLib.h>
++#include "TcAcpiHeader.h"
++
++#define TC_PLATFORM_WATCHDOG_COUNT       2
++#define TC_PLATFORM_TIMER_COUNT          (TC_PLATFORM_WATCHDOG_COUNT + 1)
++#define TC_TIMER_FRAMES_COUNT            2
++
++#define SYSTEM_TIMER_BASE_ADDRESS        0xFFFFFFFFFFFFFFFF
++#define GTDT_GLOBAL_FLAGS                0
++#define GTDT_GTIMER_FLAGS                EFI_ACPI_6_4_GTDT_TIMER_FLAG_TIMER_INTERRUPT_POLARITY
++
++#define TC_GT_BLOCK_CTL_BASE             0x2A810000
++#define TC_GT_BLOCK_FRAME1_CTL_BASE      0x2A820000
++#define TC_GT_BLOCK_FRAME1_CTL_EL0_BASE  0xFFFFFFFFFFFFFFFF
++#define TC_GT_BLOCK_FRAME1_GSIV          FixedPcdGet32 (PcdGtFrame1Gsiv)
++
++#define TC_GT_BLOCK_FRAME0_CTL_BASE      0x2A830000
++#define TC_GT_BLOCK_FRAME0_CTL_EL0_BASE  0xFFFFFFFFFFFFFFFF
++#define TC_GT_BLOCK_FRAME0_GSIV          FixedPcdGet32 (PcdGtFrame0Gsiv)
++
++#define TC_GTX_TIMER_FLAGS               0
++#define GTX_TIMER_SECURE                 EFI_ACPI_6_4_GTDT_GT_BLOCK_COMMON_FLAG_SECURE_TIMER
++#define GTX_TIMER_NON_SECURE             0
++#define GTX_TIMER_SAVE_CONTEXT           EFI_ACPI_6_4_GTDT_GT_BLOCK_COMMON_FLAG_ALWAYS_ON_CAPABILITY
++#define TC_GTX_COMMON_FLAGS_S            (GTX_TIMER_SAVE_CONTEXT | GTX_TIMER_SECURE)
++#define TC_GTX_COMMON_FLAGS_NS           (GTX_TIMER_SAVE_CONTEXT | GTX_TIMER_NON_SECURE)
++
++#define EFI_ACPI_6_4_ARM_GENERIC_WATCHDOG_STRUCTURE_INIT(         \
++  RefreshFramePhysicalAddress, ControlFramePhysicalAddress,       \
++  WatchdogTimerGSIV, WatchdogTimerFlags)                          \
++  {                                                               \
++    EFI_ACPI_6_4_GTDT_ARM_GENERIC_WATCHDOG,                       \
++    sizeof (EFI_ACPI_6_4_GTDT_ARM_GENERIC_WATCHDOG_STRUCTURE),    \
++    EFI_ACPI_RESERVED_WORD,                                       \
++    RefreshFramePhysicalAddress,                                  \
++    ControlFramePhysicalAddress,                                  \
++    WatchdogTimerGSIV,                                            \
++    WatchdogTimerFlags                                            \
++  }
++
++#pragma pack (1)
++
++typedef struct {
++  EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE       Gtdt;
++  EFI_ACPI_6_4_GTDT_GT_BLOCK_STRUCTURE               GtBlock;
++  EFI_ACPI_6_4_GTDT_GT_BLOCK_TIMER_STRUCTURE         Frames[TC_TIMER_FRAMES_COUNT];
++  EFI_ACPI_6_4_GTDT_ARM_GENERIC_WATCHDOG_STRUCTURE   Watchdogs[TC_PLATFORM_WATCHDOG_COUNT];
++} EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLES;
++
++#pragma pack ()
++
++STATIC EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLES Gtdt = {
++  {
++    ARM_ACPI_HEADER (
++      EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE_SIGNATURE,
++      EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLES,
++      EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE_REVISION
++    ),
++    SYSTEM_TIMER_BASE_ADDRESS,             // UINT64  PhysicalAddress
++    0,                                     // UINT32  Reserved
++    FixedPcdGet32 (PcdArmArchTimerSecIntrNum),
++                                           // UINT32  SecurePL1TimerGSIV
++    GTDT_GTIMER_FLAGS,                     // UINT32  SecurePL1TimerFlags
++    FixedPcdGet32 (PcdArmArchTimerIntrNum),
++                                           // UINT32  NonSecurePL1TimerGSIV
++    GTDT_GTIMER_FLAGS,                     // UINT32  NonSecurePL1TimerFlags
++    FixedPcdGet32 (PcdArmArchTimerVirtIntrNum),
++                                           // UINT32  VirtualTimerGSIV
++    GTDT_GTIMER_FLAGS,                     // UINT32  VirtualTimerFlags
++    FixedPcdGet32 (PcdArmArchTimerHypIntrNum),
++                                           // UINT32  NonSecurePL2TimerGSIV
++    GTDT_GTIMER_FLAGS,                     // UINT32  NonSecurePL2TimerFlags
++    0xFFFFFFFFFFFFFFFF,                    // UINT64  CntReadBasePhysicalAddress
++    TC_PLATFORM_TIMER_COUNT,               // UINT32  PlatformTimerCount
++    sizeof (EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE),
++                                           // UINT32 PlatfromTimerOffset
++    0,                                     // UINT32  VirtualPL2TimerGSIV
++    0                                      // UINT32  VirtualPL2TimerFlags
++  },
++  {
++    EFI_ACPI_6_4_GTDT_GT_BLOCK,            // UINT8 Type
++    sizeof (EFI_ACPI_6_4_GTDT_GT_BLOCK_STRUCTURE) +
++     (sizeof (EFI_ACPI_6_4_GTDT_GT_BLOCK_TIMER_STRUCTURE) *
++      TC_TIMER_FRAMES_COUNT),              // UINT16 Length
++    EFI_ACPI_RESERVED_BYTE,                // UINT8 Reserved
++    TC_GT_BLOCK_CTL_BASE,                  // UINT64 CntCtlBase
++    TC_TIMER_FRAMES_COUNT,                 // UINT32 GTBlockTimerCount
++    sizeof (EFI_ACPI_6_4_GTDT_GT_BLOCK_STRUCTURE)
++                                           // UINT32 GTBlockTimerOffset
++  },
++  {
++    {
++      0,                                   // UINT8 GTFrameNumber
++      {
++        EFI_ACPI_RESERVED_BYTE,
++        EFI_ACPI_RESERVED_BYTE,
++        EFI_ACPI_RESERVED_BYTE
++      },                                   // UINT8 Reserved[3]
++      TC_GT_BLOCK_FRAME0_CTL_BASE,         // UINT64 CntBaseX
++      TC_GT_BLOCK_FRAME0_CTL_EL0_BASE,     // UINT64 CntEL0BaseX
++      TC_GT_BLOCK_FRAME0_GSIV,             // UINT32 GTxPhysicalTimerGSIV
++      TC_GTX_TIMER_FLAGS,                  // UINT32 GTxPhysicalTimerFlags
++      0,                                   // UINT32 GTxVirtualTimerGSIV
++      0,                                   // UINT32 GTxVirtualTimerFlags
++      TC_GTX_COMMON_FLAGS_NS               // UINT32 GTxCommonFlags
++    },
++    {
++      1,                                   // UINT8 GTFrameNumber
++      {
++        EFI_ACPI_RESERVED_BYTE,
++        EFI_ACPI_RESERVED_BYTE,
++        EFI_ACPI_RESERVED_BYTE
++      },                                    // UINT8 Reserved[3]
++      TC_GT_BLOCK_FRAME1_CTL_BASE,          // UINT64 CntBaseX
++      TC_GT_BLOCK_FRAME1_CTL_EL0_BASE,      // UINT64 CntEL0BaseX
++      TC_GT_BLOCK_FRAME1_GSIV,              // UINT32 GTxPhysicalTimerGSIV
++      TC_GTX_TIMER_FLAGS,                   // UINT32 GTxPhysicalTimerFlags
++      0,                                    // UINT32 GTxVirtualTimerGSIV
++      0,                                    // UINT32 GTxVirtualTimerFlags
++      TC_GTX_COMMON_FLAGS_S                 // UINT32 GTxCommonFlags
++    }
++  },
++  {
++    EFI_ACPI_6_4_ARM_GENERIC_WATCHDOG_STRUCTURE_INIT (
++      FixedPcdGet32 (PcdGenericWatchdogRefreshBase),
++      FixedPcdGet32 (PcdGenericWatchdogControlBase),
++      FixedPcdGet32 (PcdWdogWS0Gsiv),
++      0
++    ),
++    EFI_ACPI_6_4_ARM_GENERIC_WATCHDOG_STRUCTURE_INIT (
++      FixedPcdGet32 (PcdGenericWatchdogRefreshBase),
++      FixedPcdGet32 (PcdGenericWatchdogControlBase),
++      FixedPcdGet32 (PcdWdogWS1Gsiv),
++      EFI_ACPI_6_4_GTDT_ARM_GENERIC_WATCHDOG_FLAG_SECURE_TIMER
++    )
++  }
++};
++
++//
++// Reference the table being generated to prevent the optimizer from removing
++// the data structure from the executable
++//
++VOID* CONST ReferenceAcpiTable = &Gtdt;
+diff --git a/Platform/ARM/Tc/AcpiTables/Spcr.aslc b/Platform/ARM/Tc/AcpiTables/Spcr.aslc
+new file mode 100644
+index 00000000..7e4f5b96
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Spcr.aslc
+@@ -0,0 +1,78 @@
++/** @file
++  Serial Port Console Redirection Table (SPCR)
++
++  SPCR table provides information about the configuration and use of the serial
++  port or non-legacy UART interface. This table list the non-secure UART
++  instance in the compute subsystem on the reference design platforms as the
++  available serial port.
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  @par Specification Reference:
++    - https://docs.microsoft.com/en-us/windows-hardware/drivers/serports/
++      serial-port-console-redirection-table
++**/
++
++#include <IndustryStandard/SerialPortConsoleRedirectionTable.h>
++#include <Library/AcpiLib.h>
++#include "TcAcpiHeader.h"
++
++STATIC EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE Spcr = {
++  ARM_ACPI_HEADER (
++    EFI_ACPI_6_4_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_SIGNATURE,
++    EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE,
++    EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_REVISION
++  ),
++  // UINT8                                   InterfaceType;
++  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_INTERFACE_TYPE_ARM_PL011_UART,
++  // UINT8                                   Reserved1[3];
++  {
++    EFI_ACPI_RESERVED_BYTE,
++    EFI_ACPI_RESERVED_BYTE,
++    EFI_ACPI_RESERVED_BYTE
++  },
++  // EFI_ACPI_6_4_GENERIC_ADDRESS_STRUCTURE  BaseAddress;
++  ARM_GAS32 (FixedPcdGet64 (PcdSerialRegisterBase)),
++  // UINT8                                   InterruptType;
++  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_INTERRUPT_TYPE_GIC,
++  // UINT8                                   Irq;
++  0,
++  // UINT32                                  GlobalSystemInterrupt;
++  FixedPcdGet32 (PL011UartInterrupt),
++  // UINT8                                   BaudRate;
++  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_BAUD_RATE_115200,
++  // UINT8                                   Parity;
++  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_PARITY_NO_PARITY,
++  // UINT8                                   StopBits;
++  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_STOP_BITS_1,
++  // UINT8                                   FlowControl;
++  0,
++  // UINT8                                   TerminalType;
++  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_TERMINAL_TYPE_ANSI,
++  // UINT8                                   Reserved2;
++  EFI_ACPI_RESERVED_BYTE,
++  // UINT16                                  PciDeviceId;
++  0xFFFF,
++  // UINT16                                  PciVendorId;
++  0xFFFF,
++  // UINT8                                   PciBusNumber;
++  0x00,
++  // UINT8                                   PciDeviceNumber;
++  0x00,
++  // UINT8                                   PciFunctionNumber;
++  0x00,
++  // UINT32                                  PciFlags;
++  0x00000000,
++  // UINT8                                   PciSegment;
++  0x00,
++  // UINT32                                  Reserved3;
++  EFI_ACPI_RESERVED_DWORD
++};
++
++//
++// Reference the table being generated to prevent the optimizer from removing
++// the data structure from the executable
++//
++VOID* CONST ReferenceAcpiTable = &Spcr;
+diff --git a/Platform/ARM/Tc/AcpiTables/SsdtRos.asl b/Platform/ARM/Tc/AcpiTables/SsdtRos.asl
+new file mode 100644
+index 00000000..1a27e2fb
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/SsdtRos.asl
+@@ -0,0 +1,103 @@
++/** @file
++*  Secondary System Description Table Fields (SSDT)
++*
++*  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++*
++*  SPDX-License-Identifier: BSD-2-Clause-Patent
++*
++**/
++
++#include "TcAcpiHeader.h"
++#include "TcPlatform.h"
++
++DefinitionBlock ("SsdtRosTable.aml", "SSDT", 2, "ARMLTD", "ARMTC",
++                 EFI_ACPI_ARM_OEM_REVISION) {
++  Scope (_SB) {
++    // UART PL011
++    Device (COM0) {
++      Name (_HID, "ARMH0011")
++      Name (_CID, "ARMH0011")
++      Name (_UID, Zero)
++      Name (_STA, 0xF)
++      Name (_CRS, ResourceTemplate () {
++        Memory32Fixed (
++          ReadWrite,
++          FixedPcdGet64 (PcdSerialRegisterBase),
++          0x1000
++          )
++        Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) {
++          FixedPcdGet32 (PL011UartInterrupt)
++        }
++      })
++    }
++
++    Device (COM1) {
++      Name (_HID, "ARMH0011")
++      Name (_CID, "ARMH0011")
++      Name (_UID, One)
++      Name (_STA, 0xF)
++      Name (_CRS, ResourceTemplate () {
++        Memory32Fixed (
++          ReadWrite,
++          FixedPcdGet64 (PcdSerialDbgRegisterBase),
++          0x1000
++          )
++        Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) {
++          FixedPcdGet32 (PcdSerialDbgInterrupt)
++        }
++      })
++    }
++
++    // VIRTIO DISK
++    Device (VR00) {
++      Name (_HID, "LNRO0005")
++      Name (_UID, 0)
++      Name (_CCA, 1)    // mark the device coherent
++
++      Name (_CRS, ResourceTemplate() {
++        Memory32Fixed (
++          ReadWrite,
++          FixedPcdGet32 (PcdVirtioBlkBaseAddress),
++          FixedPcdGet32 (PcdVirtioBlkSize)
++        )
++        Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) {
++          FixedPcdGet32 (PcdVirtioBlkInterrupt)
++        }
++      })
++    }
++
++    // VIRTIO NET
++    Device (VR01) {
++      Name (_HID, "LNRO0005")
++      Name (_UID, 1)
++      Name (_CCA, 1)    // mark the device coherent
++
++      Name (_CRS, ResourceTemplate() {
++        Memory32Fixed (ReadWrite,
++          FixedPcdGet32 (PcdVirtioNetBaseAddress),
++          FixedPcdGet32 (PcdVirtioNetSize)
++        )
++        Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) {
++          FixedPcdGet32 (PcdVirtioNetInterrupt)
++        }
++      })
++    }
++
++   // SMC91X
++   Device(NET0) {
++     Name(_HID, "LNRO0003")
++     Name(_UID, 0)
++
++     Name(_CRS, ResourceTemplate() {
++       Memory32Fixed(ReadWrite,
++         FixedPcdGet32 (PcdLan91xBaseAddress),
++         FixedPcdGet32 (PcdLan91xSize)
++       )
++       Interrupt(ResourceConsumer, Level, ActiveHigh, Exclusive) {
++         FixedPcdGet32 (PcdLan91xInterrupt)
++       }
++     })
++   }
++
++  } // Scope(_SB)
++}
+diff --git a/Platform/ARM/Tc/AcpiTables/Tc2/Dsdt.asl b/Platform/ARM/Tc/AcpiTables/Tc2/Dsdt.asl
+new file mode 100644
+index 00000000..73ccea40
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Tc2/Dsdt.asl
+@@ -0,0 +1,80 @@
++/** @file
++*  Differentiated System Description Table Fields (DSDT)
++*
++*  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++*
++*  SPDX-License-Identifier: BSD-2-Clause-Patent
++*
++* @par Specification Reference:
++*   - ACPI 6.5, Chapter 5, Section 5.2.11.1, Differentiated System Description
++*     Table (DSDT)
++*   - ACPI 6.5, Chapter 8, Section 8.4.3, Lower Power Idle States
++*   - Arm Functional Fixed Hardware Specification v1.2, Chapter 3, Section 3.1,
++*     Idle management and Low Power Idle states
++*   - ACPI 6.5, Chapter 8, Section 8.4.6, Collaborative Processor Performance
++*     Control
++*   - Arm Functional Fixed Hardware Specification v1.2, Chapter 3, Section 3.2,
++*     Performance management and Collaborative Processor Performance Control
++*
++**/
++
++#include "TcAcpiHeader.h"
++#include "TcPlatform.h"
++
++DefinitionBlock ("DsdtTable.aml", "DSDT", 2, "ARMLTD", "ARMTC",
++                 EFI_ACPI_ARM_OEM_REVISION) {
++  Scope (_SB) {
++    Device (CL00) {   // Cluster 0
++      Name (_HID, "ACPI0010")
++      Name (_UID, 0)
++
++      Device (CP00) { // Core 0
++        Name (_HID, "ACPI0007")
++        Name (_UID, 0)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP01) { // Core 1
++        Name (_HID, "ACPI0007")
++        Name (_UID, 1)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP02) { // Core 2
++        Name (_HID, "ACPI0007")
++        Name (_UID, 2)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP03) { // Core 3
++        Name (_HID, "ACPI0007")
++        Name (_UID, 3)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP04) { // Core 4
++        Name (_HID, "ACPI0007")
++        Name (_UID, 4)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP05) { // Core 5
++        Name (_HID, "ACPI0007")
++        Name (_UID, 5)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP06) { // Core 6
++        Name (_HID, "ACPI0007")
++        Name (_UID, 6)
++        Name (_STA, 0xF)
++      }
++
++      Device (CP07) { // Core 7
++        Name (_HID, "ACPI0007")
++        Name (_UID, 7)
++        Name (_STA, 0xF)
++      }
++    }
++  } // Scope(_SB)
++}
+diff --git a/Platform/ARM/Tc/AcpiTables/Tc2/Madt.aslc b/Platform/ARM/Tc/AcpiTables/Tc2/Madt.aslc
+new file mode 100644
+index 00000000..c0c2341c
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Tc2/Madt.aslc
+@@ -0,0 +1,94 @@
++/** @file
++*  Multiple APIC Description Table (MADT)
++*
++*  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++*
++*  SPDX-License-Identifier: BSD-2-Clause-Patent
++*
++**/
++
++#include <Library/AcpiLib.h>
++#include <Library/ArmLib.h>
++#include <Library/PcdLib.h>
++
++#include "TcAcpiHeader.h"
++#include "TcPlatform.h"
++
++#define CORE_CNT   (FixedPcdGet32 (PcdClusterCount) * \
++                      FixedPcdGet32 (PcdCoreCount))
++
++// Multiple APIC Description Table
++#pragma pack (1)
++typedef struct {
++  EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER   Header;
++  EFI_ACPI_6_4_GIC_STRUCTURE                            GicInterfaces[CORE_CNT];
++  EFI_ACPI_6_4_GIC_DISTRIBUTOR_STRUCTURE                GicDistributor;
++  EFI_ACPI_6_4_GICR_STRUCTURE                           GicRedistributor;
++} EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE;
++#pragma pack ()
++
++STATIC EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE Madt = {
++  {
++    ARM_ACPI_HEADER (
++      EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
++      EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE,
++      EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION
++    ),
++    // MADT specific fields
++    0, // LocalApicAddress
++    0  // Flags
++  },
++  {
++    // Format: EFI_ACPI_6_4_GICC_STRUCTURE_INIT(GicId, AcpiCpuUid, Mpidr, Flags,
++    //                                          PmuIrq, GicBase, GicVBase,
++    //                                          GicHBase, GsivId, GicRBase,
++    //                                          Efficiency,
++    //                                          SpeOverflowInterrupt)
++    // Note: The GIC Structure of the primary CPU must be the first entry
++    // (see note in 5.2.12.14 GICC Structure of ACPI v6.4).
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core0
++      0, 0, GET_MPID(0x0, 0x0), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core1
++      0, 1, GET_MPID(0x0, 0x100), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core2
++      0, 2, GET_MPID(0x0, 0x200), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core3
++      0, 3, GET_MPID(0x0, 0x300), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core4
++      0, 4, GET_MPID(0x0, 0x400), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core5
++      0, 5, GET_MPID(0x0, 0x500), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core6
++      0, 6, GET_MPID(0x0, 0x600), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++    EFI_ACPI_6_4_GICC_STRUCTURE_INIT( // core7
++      0, 7, GET_MPID(0x0, 0x700), EFI_ACPI_6_4_GIC_ENABLED, 23,
++      FixedPcdGet32 (PcdGicDistributorBase),
++      0x0, 0x0, 25, 0, 0, 0),
++  },
++  // GIC Distributor Entry
++  EFI_ACPI_6_4_GIC_DISTRIBUTOR_INIT(0, FixedPcdGet32 (PcdGicDistributorBase),
++                                    0, 3),
++  // GIC Redistributor
++  EFI_ACPI_6_4_GIC_REDISTRIBUTOR_INIT(FixedPcdGet32 (PcdGicRedistributorsBase),
++                                      SIZE_16MB),
++};
++
++//
++// Reference the table being generated to prevent the optimizer from removing
++// the data structure from the executable
++//
++VOID* CONST ReferenceAcpiTable = &Madt;
+diff --git a/Platform/ARM/Tc/AcpiTables/Tc2/Pptt.aslc b/Platform/ARM/Tc/AcpiTables/Tc2/Pptt.aslc
+new file mode 100644
+index 00000000..cb51df04
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Tc2/Pptt.aslc
+@@ -0,0 +1,304 @@
++/** @file
++* Processor Properties Topology Table (PPTT) for Tc2 platform
++*
++* Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++*
++* SPDX-License-Identifier: BSD-2-Clause-Patent
++*
++* This file describes the topological structure of the processor block on the
++* Tc2 platform in the form as defined by ACPI PPTT table. The Tc2  platform
++* includes eight single-thread CPUs. The platform have only one cluster with
++* 1 Big core CPU, 3 Mid core CPUs and 4 Little core CPUs. The Big core CPU
++* include 64KB L1 Data cache, 64KB L1 Instruction cache and 2MB L2 cache. Each
++* Mid core CPUs include 32KB L1 Data cache, 32KB L1 Instruction cache and 512KB
++* of L2 cache. Each Little core CPUs 32KB L1 Data cache, 32KB L1 Instruction
++* cache and 256KB of L2 cache.
++*
++* @par Specification Reference:
++*   - ACPI 6.4, Chapter 5, Section 5.2.29, Processor Properties Topology Table
++**/
++
++#include <IndustryStandard/Acpi.h>
++#include <Library/AcpiLib.h>
++#include <Library/ArmLib.h>
++#include <Library/PcdLib.h>
++
++#include "TcAcpiHeader.h"
++#include "TcPlatform.h"
++
++/** Define helper macro for populating little processor core information.
++
++  @param [in] PackageId Package instance number.
++  @param [in] ClusterId Cluster instance number.
++  @param [in] CpuId     CPU instance number.
++**/
++#define PPTT_LITTLE_CORE_INIT(PackageId, ClusterId, CpuId)                     \
++  {                                                                            \
++  /* Parameters for CPU Core */                                                \
++  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR_INIT (                                 \
++    OFFSET_OF (TC_PPTT_CORE, DCache),     /* Length */                         \
++    PPTT_PROCESSOR_CORE_FLAGS,            /* Flag */                           \
++    OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,               \
++      Package.Cluster[ClusterId]),        /* Parent */                         \
++    ((PackageId << 3) | (ClusterId << 3) | CpuId),   /* ACPI Id */             \
++    2                                     /* Num of private resource */        \
++  ),                                                                           \
++                                                                               \
++  /* Offsets of the private resources */                                       \
++  {                                                                            \
++    OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,               \
++      Package.Cluster[ClusterId].Core[CpuId].DCache),                          \
++    OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,               \
++      Package.Cluster[ClusterId].Core[CpuId].ICache)                           \
++  },                                                                           \
++                                                                               \
++  /* L1 data cache parameters */                                               \
++  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                     \
++    PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                           \
++    OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,               \
++      Package.Cluster[ClusterId].Core[CpuId].L2Cache),                         \
++                                          /* Next level of cache */            \
++    SIZE_32KB,                            /* Size */                           \
++    128,                                  /* Num of sets */                    \
++    4,                                    /* Associativity */                  \
++    PPTT_DATA_CACHE_ATTR,                 /* Attributes */                     \
++    64,                                   /* Line size */                      \
++    TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L1DataCache)                 \
++                                          /* Cache id */                       \
++  ),                                                                           \
++                                                                               \
++  /* L1 instruction cache parameters */                                        \
++  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                     \
++    PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                           \
++    OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,               \
++      Package.Cluster[ClusterId].Core[CpuId].L2Cache),                         \
++                                          /* Next level of cache */            \
++    SIZE_32KB,                            /* Size */                           \
++    128,                                  /* Num of sets */                    \
++    4,                                    /* Associativity */                  \
++    PPTT_INST_CACHE_ATTR,                 /* Attributes */                     \
++    64,                                   /* Line size */                      \
++    TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L1InstructionCache)          \
++                                          /* Cache id */                       \
++  ),                                                                           \
++                                                                               \
++  /* L2 cache parameters */                                                    \
++  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                     \
++    PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                           \
++    0,                                    /* Next level of cache */            \
++    SIZE_256KB,                           /* Size */                           \
++    512,                                  /* Num of sets */                    \
++    8,                                    /* Associativity */                  \
++    PPTT_UNIFIED_CACHE_ATTR,              /* Attributes */                     \
++    64,                                   /* Line size */                      \
++    TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L2Cache)                     \
++                                          /* Cache id */                       \
++  ),                                                                           \
++}
++
++/** Define helper macro for populating processor mid core information.
++
++  @param [in] PackageId Package instance number.
++  @param [in] ClusterId Cluster instance number.
++  @param [in] CpuId     CPU instance number.
++**/
++#define PPTT_MID_CORE_INIT(PackageId, ClusterId, CpuId)                        \
++  {                                                                            \
++    /* Parameters for CPU Core */                                              \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR_INIT (                               \
++      OFFSET_OF (TC_PPTT_CORE, DCache),     /* Length */                       \
++      PPTT_PROCESSOR_CORE_FLAGS,            /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId]),        /* Parent */                       \
++      ((PackageId << 3) | (ClusterId << 3) | CpuId),   /* ACPI Id */           \
++      2                                     /* Num of private resource */      \
++    ),                                                                         \
++                                                                               \
++    /* Offsets of the private resources */                                     \
++    {                                                                          \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].DCache),                        \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].ICache)                         \
++    },                                                                         \
++                                                                               \
++    /* L1 data cache parameters */                                             \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                   \
++      PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].L2Cache),                       \
++                                            /* Next level of cache */          \
++      SIZE_32KB,                            /* Size */                         \
++      128,                                  /* Num of sets */                  \
++      4,                                    /* Associativity */                \
++      PPTT_DATA_CACHE_ATTR,                 /* Attributes */                   \
++      64,                                   /* Line size */                    \
++      TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L1DataCache)               \
++                                            /* Cache id */                     \
++    ),                                                                         \
++                                                                               \
++    /* L1 instruction cache parameters */                                      \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                   \
++      PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].L2Cache),                       \
++                                            /* Next level of cache */          \
++      SIZE_32KB,                            /* Size */                         \
++      128,                                  /* Num of sets */                  \
++      4,                                    /* Associativity */                \
++      PPTT_INST_CACHE_ATTR,                 /* Attributes */                   \
++      64,                                   /* Line size */                    \
++      TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L1InstructionCache)        \
++                                            /* Cache id */                     \
++    ),                                                                         \
++                                                                               \
++    /* L2 cache parameters */                                                  \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                   \
++      PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                         \
++      0,                                    /* Next level of cache */          \
++      SIZE_512KB,                           /* Size */                         \
++      1024,                                 /* Num of sets */                  \
++      8,                                    /* Associativity */                \
++      PPTT_UNIFIED_CACHE_ATTR,              /* Attributes */                   \
++      64,                                   /* Line size */                    \
++      TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L2Cache)                   \
++                                            /* Cache id */                     \
++    ),                                                                         \
++  }
++
++/** Define helper macro for populating processor big core information.
++
++  @param [in] PackageId Package instance number.
++  @param [in] ClusterId Cluster instance number.
++  @param [in] CpuId     CPU instance number.
++**/
++#define PPTT_BIG_CORE_INIT(PackageId, ClusterId, CpuId)                        \
++  {                                                                            \
++    /* Parameters for CPU Core */                                              \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR_INIT (                               \
++      OFFSET_OF (TC_PPTT_CORE, DCache),     /* Length */                       \
++      PPTT_PROCESSOR_CORE_FLAGS,            /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId]),        /* Parent */                       \
++      ((PackageId << 3) | (ClusterId <<3) | CpuId),   /* ACPI Id */            \
++      2                                     /* Num of private resource */      \
++    ),                                                                         \
++                                                                               \
++    /* Offsets of the private resources */                                     \
++    {                                                                          \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].DCache),                        \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].ICache)                         \
++    },                                                                         \
++                                                                               \
++    /* L1 data cache parameters */                                             \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                   \
++      PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].L2Cache),                       \
++                                            /* Next level of cache */          \
++      SIZE_64KB,                            /* Size */                         \
++      256,                                  /* Num of sets */                  \
++      4,                                    /* Associativity */                \
++      PPTT_DATA_CACHE_ATTR,                 /* Attributes */                   \
++      64,                                   /* Line size */                    \
++      TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L1DataCache)               \
++                                            /* Cache id */                     \
++    ),                                                                         \
++                                                                               \
++    /* L1 instruction cache parameters */                                      \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                   \
++      PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++        Package.Cluster[ClusterId].Core[CpuId].L2Cache),                       \
++                                            /* Next level of cache */          \
++      SIZE_64KB,                            /* Size */                         \
++      256,                                  /* Num of sets */                  \
++      4,                                    /* Associativity */                \
++      PPTT_INST_CACHE_ATTR,                 /* Attributes */                   \
++      64,                                   /* Line size */                    \
++      TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L1InstructionCache)        \
++                                            /* Cache id */                     \
++    ),                                                                         \
++                                                                               \
++    /* L2 cache parameters */                                                  \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT (                                   \
++      PPTT_CACHE_STRUCTURE_FLAGS,           /* Flag */                         \
++      0,                                    /* Next level of cache */          \
++      SIZE_2MB,                             /* Size */                         \
++      4096,                                 /* Num of sets */                  \
++      8,                                    /* Associativity */                \
++      PPTT_UNIFIED_CACHE_ATTR,              /* Attributes */                   \
++      64,                                   /* Line size */                    \
++      TC_PPTT_CACHE_ID(PackageId, ClusterId, CpuId, L2Cache)                   \
++                                            /* Cache id */                     \
++    ),                                                                         \
++  }
++
++/** Define helper macro for populating processor container information.
++
++  @param [in] PackageId Package instance number.
++  @param [in] ClusterId Cluster instance number.
++**/
++#define PPTT_CLUSTER_INIT(PackageId, ClusterId)                                \
++  {                                                                            \
++    /* Parameters for Cluster */                                               \
++    EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR_INIT (                               \
++      OFFSET_OF (TC_PPTT_CLUSTER, Core),    /* Length */                       \
++      PPTT_PROCESSOR_CLUSTER_FLAGS,         /* Flag */                         \
++      OFFSET_OF (EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,             \
++      Package),                             /* Parent */                       \
++      (PackageId | ClusterId),              /* ACPI Id */                      \
++      0                                     /* Num of private resource */      \
++    ),                                                                         \
++                                                                               \
++    /* Initialize child core */                                                \
++    {                                                                          \
++      PPTT_LITTLE_CORE_INIT (PackageId, ClusterId, 0),                         \
++      PPTT_LITTLE_CORE_INIT (PackageId, ClusterId, 1),                         \
++      PPTT_LITTLE_CORE_INIT (PackageId, ClusterId, 2),                         \
++      PPTT_LITTLE_CORE_INIT (PackageId, ClusterId, 3),                         \
++      PPTT_MID_CORE_INIT (PackageId, ClusterId, 4),                            \
++      PPTT_MID_CORE_INIT (PackageId, ClusterId, 5),                            \
++      PPTT_MID_CORE_INIT (PackageId, ClusterId, 6),                            \
++      PPTT_BIG_CORE_INIT (PackageId, ClusterId, 7),                            \
++    }                                                                          \
++  }
++
++#pragma pack(1)
++/*
++ * Processor Properties Topology Table
++ */
++typedef struct {
++  EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_HEADER  Header;
++  TC_PPTT_PACKAGE                                          Package;
++} EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE;
++#pragma pack ()
++
++STATIC EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE Pptt = {
++  {
++    ARM_ACPI_HEADER (
++      EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_STRUCTURE_SIGNATURE,
++      EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE,
++      EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_REVISION
++    )
++  },
++
++  {
++    EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR_INIT (
++      OFFSET_OF (TC_PPTT_PACKAGE, Cluster[0]),
++      PPTT_PROCESSOR_PACKAGE_FLAGS, 0, 0, 0),
++
++    {
++      PPTT_CLUSTER_INIT (0, 0),
++    }
++  }
++};
++
++/*
++ * Reference the table being generated to prevent the optimizer from removing
++ * the data structure from the executable
++ */
++VOID* CONST ReferenceAcpiTable = &Pptt;
++
+diff --git a/Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf b/Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf
+new file mode 100644
+index 00000000..a4ea02e2
+--- /dev/null
++++ b/Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf
+@@ -0,0 +1,65 @@
++## @file
++#  ACPI table data and ASL sources required to boot the platform.
++#
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++#
++##
++
++[Defines]
++  INF_VERSION                    = 0x0001001A
++  BASE_NAME                      = Tc2AcpiTables
++  FILE_GUID                      = d612719a-0adf-538c-9ded-35ab4f60207e   # gArmTcAcpiTablesGuid
++  MODULE_TYPE                    = USER_DEFINED
++  VERSION_STRING                 = 1.0
++
++[Sources]
++  Dbg2.aslc
++  Fadt.aslc
++  Gtdt.aslc
++  Tc2/Dsdt.asl
++  Tc2/Madt.aslc
++  Tc2/Pptt.aslc
++  Spcr.aslc
++  SsdtRos.asl
++
++[Packages]
++  ArmPkg/ArmPkg.dec
++  ArmPlatformPkg/ArmPlatformPkg.dec
++  EmbeddedPkg/EmbeddedPkg.dec
++  MdeModulePkg/MdeModulePkg.dec
++  MdePkg/MdePkg.dec
++  Platform/ARM/Tc/Tc.dec
++
++[FixedPcd]
++  gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase
++
++  gArmPlatformTokenSpaceGuid.PcdSerialDbgInterrupt
++  gArmPlatformTokenSpaceGuid.PcdSerialDbgRegisterBase
++  gArmPlatformTokenSpaceGuid.PL011UartInterrupt
++  gArmPlatformTokenSpaceGuid.PcdCoreCount
++  gArmPlatformTokenSpaceGuid.PcdClusterCount
++
++  gArmTcTokenSpaceGuid.PcdGtFrame0Gsiv
++  gArmTcTokenSpaceGuid.PcdGtFrame1Gsiv
++  gArmTcTokenSpaceGuid.PcdLan91xBaseAddress
++  gArmTcTokenSpaceGuid.PcdLan91xSize
++  gArmTcTokenSpaceGuid.PcdLan91xInterrupt
++  gArmTcTokenSpaceGuid.PcdVirtioBlkBaseAddress
++  gArmTcTokenSpaceGuid.PcdVirtioBlkSize
++  gArmTcTokenSpaceGuid.PcdVirtioBlkInterrupt
++  gArmTcTokenSpaceGuid.PcdVirtioNetBaseAddress
++  gArmTcTokenSpaceGuid.PcdVirtioNetSize
++  gArmTcTokenSpaceGuid.PcdVirtioNetInterrupt
++  gArmTcTokenSpaceGuid.PcdWdogWS0Gsiv
++  gArmTcTokenSpaceGuid.PcdWdogWS1Gsiv
++
++  gArmTokenSpaceGuid.PcdArmArchTimerSecIntrNum
++  gArmTokenSpaceGuid.PcdArmArchTimerIntrNum
++  gArmTokenSpaceGuid.PcdArmArchTimerHypIntrNum
++  gArmTokenSpaceGuid.PcdArmArchTimerVirtIntrNum
++  gArmTokenSpaceGuid.PcdGicDistributorBase
++  gArmTokenSpaceGuid.PcdGicRedistributorsBase
++  gArmTokenSpaceGuid.PcdGenericWatchdogControlBase
++  gArmTokenSpaceGuid.PcdGenericWatchdogRefreshBase
+diff --git a/Platform/ARM/Tc/Include/TcAcpiHeader.h b/Platform/ARM/Tc/Include/TcAcpiHeader.h
+new file mode 100644
+index 00000000..60558492
+--- /dev/null
++++ b/Platform/ARM/Tc/Include/TcAcpiHeader.h
+@@ -0,0 +1,332 @@
++/** @file
++*
++*  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++*
++*  SPDX-License-Identifier: BSD-2-Clause-Patent
++*
++**/
++
++#ifndef __TC_ACPI_HEADER__
++#define __TC_ACPI_HEADER__
++
++#include <IndustryStandard/Acpi.h>
++
++//
++// ACPI table information used to initialize tables.
++//
++#define EFI_ACPI_ARM_OEM_ID           'A','R','M','L','T','D'   // OEMID 6 bytes long
++#define EFI_ACPI_ARM_OEM_TABLE_ID     SIGNATURE_64 ('A','R','M','T','C',' ',' ',' ') // OEM table id 8 bytes long
++#define EFI_ACPI_ARM_OEM_REVISION     0x20140727
++#define EFI_ACPI_ARM_CREATOR_ID       SIGNATURE_32('A','R','M',' ')
++#define EFI_ACPI_ARM_CREATOR_REVISION 0x00000099
++
++#define CORE_COUNT      FixedPcdGet32 (PcdCoreCount)
++#define CLUSTER_COUNT   FixedPcdGet32 (PcdClusterCount)
++
++// ACPI OSC Status bits
++#define OSC_STS_BIT0_RES              (1U << 0)
++#define OSC_STS_FAILURE               (1U << 1)
++#define OSC_STS_UNRECOGNIZED_UUID     (1U << 2)
++#define OSC_STS_UNRECOGNIZED_REV      (1U << 3)
++#define OSC_STS_CAPABILITY_MASKED     (1U << 4)
++#define OSC_STS_MASK                  (OSC_STS_BIT0_RES          | \
++                                       OSC_STS_FAILURE           | \
++                                       OSC_STS_UNRECOGNIZED_UUID | \
++                                       OSC_STS_UNRECOGNIZED_REV  | \
++                                       OSC_STS_CAPABILITY_MASKED)
++
++// ACPI OSC for Platform-Wide Capability
++#define OSC_CAP_CPPC_SUPPORT          (1U << 5)
++#define OSC_CAP_CPPC2_SUPPORT         (1U << 6)
++#define OSC_CAP_PLAT_COORDINATED_LPI  (1U << 7)
++#define OSC_CAP_OS_INITIATED_LPI      (1U << 8)
++
++// Cache type identifier used to calculate unique cache ID for PPTT
++typedef enum {
++  L1DataCache = 1,
++  L1InstructionCache,
++  L2Cache,
++} TC_PPTT_CACHE_TYPE;
++
++#pragma pack(1)
++// PPTT processor core structure
++typedef struct {
++  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR  Core;
++  UINT32                                 ResourceOffset[2];
++  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE      DCache;
++  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE      ICache;
++  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE      L2Cache;
++} TC_PPTT_CORE;
++
++// PPTT processor cluster structure without cache
++typedef struct {
++  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR  Cluster;
++  TC_PPTT_CORE                           Core[CORE_COUNT];
++} TC_PPTT_CLUSTER;
++
++// PPTT processor package structure
++typedef struct {
++  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR  Package;
++  TC_PPTT_CLUSTER                Cluster[CLUSTER_COUNT];
++} TC_PPTT_PACKAGE;
++#pragma pack ()
++
++//
++// PPTT processor structure flags for different SoC components as defined in
++// ACPI 6.4 specification
++//
++
++// Processor structure flags for SoC package
++#define PPTT_PROCESSOR_PACKAGE_FLAGS                                           \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_PACKAGE_PHYSICAL,                                        \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_ID_INVALID,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,                                 \
++    EFI_ACPI_6_4_PPTT_NODE_IS_NOT_LEAF,                                        \
++    EFI_ACPI_6_4_PPTT_IMPLEMENTATION_IDENTICAL                                 \
++  }
++
++// Processor structure flags for cluster
++#define PPTT_PROCESSOR_CLUSTER_FLAGS                                           \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_ID_VALID,                                      \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,                                 \
++    EFI_ACPI_6_4_PPTT_NODE_IS_NOT_LEAF,                                        \
++    EFI_ACPI_6_4_PPTT_IMPLEMENTATION_IDENTICAL                                 \
++  }
++
++// Processor structure flags for cluster with multi-thread core
++#define PPTT_PROCESSOR_CLUSTER_THREADED_FLAGS                                  \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_ID_INVALID,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,                                 \
++    EFI_ACPI_6_4_PPTT_NODE_IS_NOT_LEAF,                                        \
++    EFI_ACPI_6_4_PPTT_IMPLEMENTATION_IDENTICAL                                 \
++  }
++
++// Processor structure flags for single-thread core
++#define PPTT_PROCESSOR_CORE_FLAGS                                              \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_ID_VALID,                                      \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,                                 \
++    EFI_ACPI_6_4_PPTT_NODE_IS_LEAF                                             \
++  }
++
++// Processor structure flags for multi-thread core
++#define PPTT_PROCESSOR_CORE_THREADED_FLAGS                                     \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_ID_INVALID,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,                                 \
++    EFI_ACPI_6_4_PPTT_NODE_IS_NOT_LEAF,                                        \
++    EFI_ACPI_6_4_PPTT_IMPLEMENTATION_IDENTICAL                                 \
++  }
++
++// Processor structure flags for CPU thread
++#define PPTT_PROCESSOR_THREAD_FLAGS                                            \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,                                    \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_ID_VALID,                                      \
++    EFI_ACPI_6_4_PPTT_PROCESSOR_IS_THREAD,                                     \
++    EFI_ACPI_6_4_PPTT_NODE_IS_LEAF                                             \
++  }
++
++// PPTT cache structure flags as defined in ACPI 6.4 Specification
++#define PPTT_CACHE_STRUCTURE_FLAGS                                             \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_CACHE_SIZE_VALID,                                        \
++    EFI_ACPI_6_4_PPTT_NUMBER_OF_SETS_VALID,                                    \
++    EFI_ACPI_6_4_PPTT_ASSOCIATIVITY_VALID,                                     \
++    EFI_ACPI_6_4_PPTT_ALLOCATION_TYPE_VALID,                                   \
++    EFI_ACPI_6_4_PPTT_CACHE_TYPE_VALID,                                        \
++    EFI_ACPI_6_4_PPTT_WRITE_POLICY_VALID,                                      \
++    EFI_ACPI_6_4_PPTT_LINE_SIZE_VALID,                                         \
++    EFI_ACPI_6_4_PPTT_CACHE_ID_VALID                                           \
++  }
++
++// PPTT cache attributes for data cache
++#define PPTT_DATA_CACHE_ATTR                                                   \
++  {                                                                            \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                       \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_DATA,                             \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK                      \
++  }
++
++// PPTT cache attributes for instruction cache
++#define PPTT_INST_CACHE_ATTR                                                   \
++  {                                                                            \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ,                             \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_INSTRUCTION,                      \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK                      \
++  }
++
++// PPTT cache attributes for unified cache
++#define PPTT_UNIFIED_CACHE_ATTR                                                \
++  {                                                                            \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                       \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED,                          \
++    EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK                      \
++  }
++
++/** Helper macro to calculate a unique cache ID
++
++  Macro to calculate a unique 32 bit cache ID. The 32-bit encoding format of the
++  cache ID is
++  * Bits[31:24]: Unused
++  * Bits[23:20]: Package number the cache belongs to
++  * Bits[19:12]: Cluster number the cache belongs to (0, if not a cluster cache)
++  * Bits[11:4] : Core number the cache belongs to (0, if not a CPU cache)
++  * Bits[3:0]  : Cache Type (as defined by TC_PPTT_CACHE_TYPE)
++
++  Note: Cache ID zero is invalid as per ACPI 6.4 specification. Also this
++  calculation is not based on any specification.
++
++  @param [in] PackageId Package instance number.
++  @param [in] ClusterId Cluster instance number (for Cluster cache, 0 otherwise)
++  @param [in] CpuId     CPU instance number (for CPU cache, 0 otherwise).
++  @param [in] CacheType Identifier for cache type as defined by
++                        TC_PPTT_CACHE_TYPE.
++**/
++#define TC_PPTT_CACHE_ID(PackageId, ClusterId, CoreId, CacheType)              \
++    (                                                                          \
++      (((PackageId) & 0xF) << 20) | (((ClusterId) & 0xFF) << 12) |             \
++      (((CoreId) & 0xFF) << 4) | ((CacheType) & 0xF)                           \
++    )
++
++// A macro to initialise the common header part of EFI ACPI tables as defined by
++// EFI_ACPI_DESCRIPTION_HEADER structure.
++#define ARM_ACPI_HEADER(Signature, Type, Revision) {              \
++    Signature,                      /* UINT32  Signature */       \
++    sizeof (Type),                  /* UINT32  Length */          \
++    Revision,                       /* UINT8   Revision */        \
++    0,                              /* UINT8   Checksum */        \
++    { EFI_ACPI_ARM_OEM_ID },        /* UINT8   OemId[6] */        \
++    EFI_ACPI_ARM_OEM_TABLE_ID,      /* UINT64  OemTableId */      \
++    EFI_ACPI_ARM_OEM_REVISION,      /* UINT32  OemRevision */     \
++    EFI_ACPI_ARM_CREATOR_ID,        /* UINT32  CreatorId */       \
++    EFI_ACPI_ARM_CREATOR_REVISION   /* UINT32  CreatorRevision */ \
++  }
++
++// EFI_ACPI_6_4_GIC_STRUCTURE
++#define EFI_ACPI_6_4_GICC_STRUCTURE_INIT(GicId, AcpiCpuUid, Mpidr, Flags,      \
++  PmuIrq, GicBase, GicVBase, GicHBase, GsivId, GicRBase, Efficiency,           \
++  SpeOverflowInterrupt)                                                        \
++  {                                                                            \
++    EFI_ACPI_6_4_GIC,                     /* Type */                           \
++    sizeof (EFI_ACPI_6_4_GIC_STRUCTURE),  /* Length */                         \
++    EFI_ACPI_RESERVED_WORD,               /* Reserved */                       \
++    GicId,                                /* CPUInterfaceNumber */             \
++    AcpiCpuUid,                           /* AcpiProcessorUid */               \
++    Flags,                                /* Flags */                          \
++    0,                                    /* ParkingProtocolVersion */         \
++    PmuIrq,                               /* PerformanceInterruptGsiv */       \
++    0,                                    /* ParkedAddress */                  \
++    GicBase,                              /* PhysicalBaseAddress */            \
++    GicVBase,                             /* GICV */                           \
++    GicHBase,                             /* GICH */                           \
++    GsivId,                               /* VGICMaintenanceInterrupt */       \
++    GicRBase,                             /* GICRBaseAddress */                \
++    Mpidr,                                /* MPIDR */                          \
++    Efficiency,                           /* ProcessorPowerEfficiencyClass */  \
++    EFI_ACPI_RESERVED_BYTE,               /* Reserved2 */                      \
++    SpeOverflowInterrupt                  /* SpeOverflowInterrupt */           \
++  }
++
++// EFI_ACPI_6_4_GIC_DISTRIBUTOR_STRUCTURE
++#define EFI_ACPI_6_4_GIC_DISTRIBUTOR_INIT(GicDistHwId, GicDistBase,            \
++  GicDistVector, GicVersion)                                                   \
++  {                                                                            \
++    EFI_ACPI_6_4_GICD,                    /* Type */                           \
++    sizeof (EFI_ACPI_6_4_GIC_DISTRIBUTOR_STRUCTURE),                           \
++    EFI_ACPI_RESERVED_WORD,               /* Reserved1 */                      \
++    GicDistHwId,                          /* GicId */                          \
++    GicDistBase,                          /* PhysicalBaseAddress */            \
++    GicDistVector,                        /* SystemVectorBase */               \
++    GicVersion,                           /* GicVersion */                     \
++    {                                                                          \
++      EFI_ACPI_RESERVED_BYTE,             /* Reserved2[0] */                   \
++      EFI_ACPI_RESERVED_BYTE,             /* Reserved2[1] */                   \
++      EFI_ACPI_RESERVED_BYTE              /* Reserved2[2] */                   \
++    }                                                                          \
++  }
++
++// EFI_ACPI_6_4_GICR_STRUCTURE
++#define EFI_ACPI_6_4_GIC_REDISTRIBUTOR_INIT(RedisRegionAddr, RedisDiscLength)  \
++  {                                                                            \
++    EFI_ACPI_6_4_GICR,                    /* Type */                           \
++    sizeof (EFI_ACPI_6_4_GICR_STRUCTURE), /* Length */                         \
++    EFI_ACPI_RESERVED_WORD,               /* Reserved */                       \
++    RedisRegionAddr,                      /* DiscoveryRangeBaseAddress */      \
++    RedisDiscLength                       /* DiscoveryRangeLength */           \
++  }
++
++// EFI_ACPI_6_4_GIC_ITS_STRUCTURE
++#define EFI_ACPI_6_4_GIC_ITS_INIT(GicItsId, GicItsBase)                        \
++  {                                                                            \
++    EFI_ACPI_6_4_GIC_ITS,                 /* Type */                           \
++    sizeof (EFI_ACPI_6_4_GIC_ITS_STRUCTURE),                                   \
++    EFI_ACPI_RESERVED_WORD,               /* Reserved */                       \
++    GicItsId,                             /* GicItsId */                       \
++    GicItsBase,                           /* PhysicalBaseAddress */            \
++    EFI_ACPI_RESERVED_DWORD               /* DiscoveryRangeLength */           \
++  }
++
++// EFI_ACPI_6_4_MEMORY_AFFINITY_STRUCTURE
++#define EFI_ACPI_6_4_MEMORY_AFFINITY_STRUCTURE_INIT(                           \
++          ProximityDomain, Base, Length, Flags)                                \
++  {                                                                            \
++    1, sizeof (EFI_ACPI_6_4_MEMORY_AFFINITY_STRUCTURE), ProximityDomain,       \
++    EFI_ACPI_RESERVED_WORD, (Base) & 0xffffffff,                               \
++    (Base) >> 32, (Length) & 0xffffffff,                                       \
++    (Length) >> 32, EFI_ACPI_RESERVED_DWORD, Flags,                            \
++    EFI_ACPI_RESERVED_QWORD                                                    \
++  }
++
++// EFI_ACPI_6_4_GICC_AFFINITY_STRUCTURE
++#define EFI_ACPI_6_4_GICC_AFFINITY_STRUCTURE_INIT(                             \
++          ProximityDomain, ACPIProcessorUID, Flags, ClockDomain)               \
++  {                                                                            \
++    3, sizeof (EFI_ACPI_6_4_GICC_AFFINITY_STRUCTURE), ProximityDomain,         \
++    ACPIProcessorUID,  Flags,  ClockDomain                                     \
++  }
++
++// EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR
++#define EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR_INIT(Length, Flag, Parent,       \
++  ACPIProcessorID, NumberOfPrivateResource)                                    \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,                 /* Type 0 */             \
++    Length,                                           /* Length */             \
++    {                                                                          \
++      EFI_ACPI_RESERVED_BYTE,                                                  \
++      EFI_ACPI_RESERVED_BYTE,                                                  \
++    },                                                                         \
++    Flag,                                             /* Processor flags */    \
++    Parent,                                           /* Ref to parent node */ \
++    ACPIProcessorID,                                  /* UID, as per MADT */   \
++    NumberOfPrivateResource                           /* Resource count */     \
++  }
++
++// EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE
++#define EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE_INIT(Flag, NextLevelCache, Size,     \
++  NoOfSets, Associativity, Attributes, LineSize, CacheId)                      \
++  {                                                                            \
++    EFI_ACPI_6_4_PPTT_TYPE_CACHE,                     /* Type 1 */             \
++    sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE),       /* Length */             \
++    {                                                                          \
++      EFI_ACPI_RESERVED_BYTE,                                                  \
++      EFI_ACPI_RESERVED_BYTE,                                                  \
++    },                                                                         \
++    Flag,                                             /* Cache flags */        \
++    NextLevelCache,                                   /* Ref to next level */  \
++    Size,                                             /* Size in bytes */      \
++    NoOfSets,                                         /* Num of sets */        \
++    Associativity,                                    /* Num of ways */        \
++    Attributes,                                       /* Cache attributes */   \
++    LineSize,                                         /* Line size in bytes */ \
++    CacheId                                           /* Cache id */           \
++  }
++
++#endif /* __TC_ACPI_HEADER__ */
+-- 
+2.34.1
+

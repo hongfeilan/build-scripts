@@ -1,0 +1,21 @@
+{
+	"internal-trusted-storage" : {
+		"image": "internal-trusted-storage.bin",
+		"pm": "internal-trusted-storage.dts"
+	},
+
+	"crypto" : {
+		"image": "crypto.bin",
+		"pm": "crypto.dts"
+	},
+
+	"firmware-update" : {
+		"image": "firmware-update.bin",
+		"pm": "firmware-update.dts"
+	},
+
+	"op-tee" : {
+		"image": "tee-pager_v2.bin",
+		"pm": "optee_sp_manifest.dts"
+	}
+}

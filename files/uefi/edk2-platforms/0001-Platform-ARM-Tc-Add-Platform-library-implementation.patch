@@ -1,0 +1,510 @@
+From 1644530d8f8f0283022dd21bdb6ba53f5f6bd181 Mon Sep 17 00:00:00 2001
+From: Prabin CA <prabin.ca@arm.com>
+Date: Tue, 12 Dec 2023 12:02:55 +0530
+Subject: [PATCH 1/4] Platform/ARM/Tc: Add Platform library implementation
+
+This patch adds initial Tc Platform Library support. It includes virtual
+memory map and helper functions for platform initialization.
+
+Change-Id: Ifb262b174c7b6f2f131b1170e48f638ea5fce1c4
+Signed-off-by: Prabin CA <prabin.ca@arm.com>
+---
+ Platform/ARM/Tc/Include/TcPlatform.h          |  61 +++++++
+ .../Tc/Library/PlatformLib/AArch64/Helper.S   |  78 +++++++++
+ .../ARM/Tc/Library/PlatformLib/PlatformLib.c  | 103 +++++++++++
+ .../Tc/Library/PlatformLib/PlatformLib.inf    |  50 ++++++
+ .../Tc/Library/PlatformLib/PlatformLibMem.c   | 162 ++++++++++++++++++
+ 5 files changed, 454 insertions(+)
+ create mode 100644 Platform/ARM/Tc/Include/TcPlatform.h
+ create mode 100644 Platform/ARM/Tc/Library/PlatformLib/AArch64/Helper.S
+ create mode 100644 Platform/ARM/Tc/Library/PlatformLib/PlatformLib.c
+ create mode 100644 Platform/ARM/Tc/Library/PlatformLib/PlatformLib.inf
+ create mode 100644 Platform/ARM/Tc/Library/PlatformLib/PlatformLibMem.c
+
+diff --git a/Platform/ARM/Tc/Include/TcPlatform.h b/Platform/ARM/Tc/Include/TcPlatform.h
+new file mode 100644
+index 00000000..652071d6
+--- /dev/null
++++ b/Platform/ARM/Tc/Include/TcPlatform.h
+@@ -0,0 +1,61 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#ifndef TC_PLATFORM_H_
++#define TC_PLATFORM_H_
++
++#define TC_DRAM_BLOCK1_SIZE               SIZE_2GB
++
++// ****************************************************************************
++// Platform Memory Map
++// ****************************************************************************
++
++// SubSystem Peripherals - UART0
++#define TC_UART0_BASE                     0x2A400000
++#define TC_UART0_SZ                       SIZE_64KB
++
++// SubSystem Peripherals - UART1
++#define TC_UART1_BASE                     0x2A410000
++#define TC_UART1_SZ                       SIZE_64KB
++
++// SubSystem Peripherals - Generic Watchdog
++#define TC_GENERIC_WDOG_BASE              0x2A440000
++#define TC_GENERIC_WDOG_SZ                SIZE_128KB
++
++// SubSystem Peripherals - GIC(600)
++#define TC_GIC_BASE                       0x30000000
++#define TC_GICR_BASE                      0x30080000
++#define TC_GIC_SZ                         SIZE_64KB
++#define TC_GICR_SZ                        SIZE_2MB
++
++// SubSystem non-secure SRAM
++#define TC_NON_SECURE_SRAM_BASE           0x06000000
++#define TC_NON_SECURE_SRAM_SZ             SIZE_32KB
++
++// AXI Expansion peripherals
++#define TC_EXP_PERIPH_BASE                0x1C000000
++#define TC_EXP_PERIPH_BASE_SZ             0x1300000
++
++// Platform information structure base address
++#define TC_PLAT_INFO_STRUCT_BASE          TC_NON_SECURE_SRAM_BASE
++
++/*
++ * Platform information structure stored in Non-secure SRAM. Platform
++ * information are passed from the trusted firmware with the below structure
++ * format. The elements of TC_PLAT_INFO should be always in sync with
++ * the lower level firmware.
++ */
++#pragma pack(1)
++typedef struct {
++  UINT64  LocalDdrSize;  ///< Local DDR memory size in Bytes
++  UINT64  RemoteDdrSize; ///< Remote DDR memory size in Bytes
++  UINT8   SlaveCount;    ///< Slave count in C2C mode
++  UINT8   Mode;          ///< 0 - Single Chip, 1 - Chip to Chip (C2C)
++} TC_PLAT_INFO;
++#pragma pack()
++
++#endif //TC_PLATFORM_H_
+diff --git a/Platform/ARM/Tc/Library/PlatformLib/AArch64/Helper.S b/Platform/ARM/Tc/Library/PlatformLib/AArch64/Helper.S
+new file mode 100644
+index 00000000..4afcb35b
+--- /dev/null
++++ b/Platform/ARM/Tc/Library/PlatformLib/AArch64/Helper.S
+@@ -0,0 +1,78 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include <AsmMacroIoLibV8.h>
++#include <Library/ArmLib.h>
++
++.text
++.align 3
++
++//
++// First platform specific function to be called in the PEI phase
++//
++// This function is actually the first function called by the PrePi
++// or PrePeiCore modules. It allows to retrieve arguments passed to
++// the UEFI firmware through the CPU registers.
++//
++ASM_FUNC(ArmPlatformPeiBootAction)
++  ret
++
++//
++// Return the core position from the value of its MpId register
++//
++// This function returns core position from the position 0 in the processor.
++// This function might be called from assembler before any stack is set.
++//
++// @return   Return the core position
++//
++//UINTN
++//ArmPlatformGetCorePosition (
++//  IN UINTN MpId
++//  );
++// With this function: CorePos = (ClusterId * 2) + CoreId
++ASM_FUNC(ArmPlatformGetCorePosition)
++  and   x1, x0, #ARM_CORE_MASK
++  and   x0, x0, #ARM_CLUSTER_MASK
++  add   x0, x1, x0, LSR #7
++  ret
++
++//
++// Return the MpId of the primary core
++//
++// This function returns the MpId of the primary core.
++// This function might be called from assembler before any stack is set.
++//
++// @return   Return the MpId of the primary core
++//
++//UINTN
++//ArmPlatformGetPrimaryCoreMpId (
++//  VOID
++//  );
++ASM_FUNC(ArmPlatformGetPrimaryCoreMpId)
++  MOV32 (w0, FixedPcdGet32 (PcdArmPrimaryCore))
++  ret
++
++//
++// Return a non-zero value if the callee is the primary core
++//
++// This function returns a non-zero value if the callee is the primary core.
++// Primary core is the core responsible to initialize hardware and run UEFI.
++// This function might be called from assembler before any stack is set.
++//
++//  @return   Return a non-zero value if the callee is the primary core.
++//
++//UINTN
++//ArmPlatformIsPrimaryCore (
++//  IN UINTN MpId
++//  );
++ASM_FUNC(ArmPlatformIsPrimaryCore)
++  MOV32 (w1, FixedPcdGet32 (PcdArmPrimaryCoreMask))
++  and   x0, x0, x1
++  MOV32 (w1, FixedPcdGet32 (PcdArmPrimaryCore))
++  cmp   w0, w1
++  cset  x0, eq
++  ret
+diff --git a/Platform/ARM/Tc/Library/PlatformLib/PlatformLib.c b/Platform/ARM/Tc/Library/PlatformLib/PlatformLib.c
+new file mode 100644
+index 00000000..034a208c
+--- /dev/null
++++ b/Platform/ARM/Tc/Library/PlatformLib/PlatformLib.c
+@@ -0,0 +1,103 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include <Library/ArmPlatformLib.h>
++#include <Library/BaseLib.h>
++#include <Ppi/ArmMpCoreInfo.h>
++
++STATIC ARM_CORE_INFO mCoreInfoTable[] = {
++  { 0x0, 0x0 }, // Cluster 0, Core 0
++  { 0x0, 0x1 }, // Cluster 0, Core 1
++  { 0x0, 0x2 }, // Cluster 0, Core 2
++  { 0x0, 0x3 }, // Cluster 0, Core 3
++  { 0x0, 0x4 }, // Cluster 0, Core 4
++  { 0x0, 0x5 }, // Cluster 0, Core 5
++  { 0x0, 0x6 }, // Cluster 0, Core 6
++  { 0x0, 0x7 }, // Cluster 0, Core 7
++};
++
++/**
++  Return the current Boot Mode.
++
++  This function returns the boot reason on the platform.
++
++**/
++EFI_BOOT_MODE
++ArmPlatformGetBootMode (
++  VOID
++  )
++{
++  return BOOT_WITH_FULL_CONFIGURATION;
++}
++
++/**
++  Initialize controllers that must be setup in the normal world.
++
++  This function is called by the ArmPlatformPkg/Pei or ArmPlatformPkg/Pei/PlatformPeim
++  in the PEI phase.
++
++  @param[in]   MpId  Processor ID
++
++**/
++RETURN_STATUS
++ArmPlatformInitialize (
++  IN  UINTN                     MpId
++  )
++{
++  return RETURN_SUCCESS;
++}
++
++/**
++  Populate the Platform core information.
++
++  This function populates the ARM_MP_CORE_INFO_PPI with information about the cores.
++
++  @param[out]   CoreCount     Number of cores
++  @param[out]   ArmCoreTable  Table containing information about the cores
++
++**/
++EFI_STATUS
++PrePeiCoreGetMpCoreInfo (
++  OUT UINTN                   *CoreCount,
++  OUT ARM_CORE_INFO           **ArmCoreTable
++  )
++{
++  *CoreCount = sizeof (mCoreInfoTable) / sizeof (ARM_CORE_INFO);
++  *ArmCoreTable = mCoreInfoTable;
++  return EFI_SUCCESS;
++}
++
++STATIC ARM_MP_CORE_INFO_PPI mMpCoreInfoPpi = {
++  PrePeiCoreGetMpCoreInfo
++};
++
++STATIC EFI_PEI_PPI_DESCRIPTOR gPlatformPpiTable[] = {
++  {
++    EFI_PEI_PPI_DESCRIPTOR_PPI,
++    &gArmMpCoreInfoPpiGuid,
++    &mMpCoreInfoPpi
++  }
++};
++
++/**
++  Return the Platform specific PPIs
++
++  This function exposes the Tc Platform Specific PPIs.
++
++  @param[out]   PpiListSize  Size in Bytes of the Platform PPI List
++  @param[out]   PpiList      Platform PPI List
++
++**/
++VOID
++ArmPlatformGetPlatformPpiList (
++  OUT UINTN                   *PpiListSize,
++  OUT EFI_PEI_PPI_DESCRIPTOR  **PpiList
++  )
++{
++  *PpiListSize = sizeof (gPlatformPpiTable);
++  *PpiList = gPlatformPpiTable;
++}
+diff --git a/Platform/ARM/Tc/Library/PlatformLib/PlatformLib.inf b/Platform/ARM/Tc/Library/PlatformLib/PlatformLib.inf
+new file mode 100644
+index 00000000..5f16d9c0
+--- /dev/null
++++ b/Platform/ARM/Tc/Library/PlatformLib/PlatformLib.inf
+@@ -0,0 +1,50 @@
++## @file
++#  Platform Library for Tc platform.
++#
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++#
++##
++
++[Defines]
++  INF_VERSION                    = 0x0001001B
++  BASE_NAME                      = ArmTcLib
++  FILE_GUID                      = 76853D46-7200-47A4-9408-F962A0096313
++  MODULE_TYPE                    = BASE
++  VERSION_STRING                 = 1.0
++  LIBRARY_CLASS                  = ArmPlatformLib
++
++[Packages]
++  ArmPkg/ArmPkg.dec
++  ArmPlatformPkg/ArmPlatformPkg.dec
++  MdeModulePkg/MdeModulePkg.dec
++  MdePkg/MdePkg.dec
++  Platform/ARM/Tc/Tc.dec
++
++[Sources.common]
++  PlatformLib.c
++  PlatformLibMem.c
++
++[Sources.AARCH64]
++  AArch64/Helper.S | GCC
++
++[FixedPcd]
++  gArmTokenSpaceGuid.PcdArmPrimaryCore
++  gArmTokenSpaceGuid.PcdArmPrimaryCoreMask
++  gArmTokenSpaceGuid.PcdSystemMemoryBase
++  gArmTokenSpaceGuid.PcdSystemMemorySize
++  gArmTcTokenSpaceGuid.PcdLan91xBaseAddress
++  gArmTcTokenSpaceGuid.PcdLan91xSize
++  gArmTcTokenSpaceGuid.PcdTimerBase0Base
++  gArmTcTokenSpaceGuid.PcdTimerBase0Size
++  gArmTcTokenSpaceGuid.PcdTimerControlBase
++  gArmTcTokenSpaceGuid.PcdTimerControlSize
++  gArmTcTokenSpaceGuid.PcdTimerCounterReadBase
++  gArmTcTokenSpaceGuid.PcdTimerCounterReadSize
++
++[Guids]
++  gEfiHobListGuid          ## CONSUMES  ## SystemTable
++
++[Ppis]
++  gArmMpCoreInfoPpiGuid
+diff --git a/Platform/ARM/Tc/Library/PlatformLib/PlatformLibMem.c b/Platform/ARM/Tc/Library/PlatformLib/PlatformLibMem.c
+new file mode 100644
+index 00000000..23320177
+--- /dev/null
++++ b/Platform/ARM/Tc/Library/PlatformLib/PlatformLibMem.c
+@@ -0,0 +1,162 @@
++/** @file
++
++  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include <Library/ArmPlatformLib.h>
++#include <Library/DebugLib.h>
++#include <Library/HobLib.h>
++#include <Library/MemoryAllocationLib.h>
++#include <TcPlatform.h>
++
++// The total number of descriptors, including the final "end-of-table" descriptor.
++#define MAX_VIRTUAL_MEMORY_MAP_DESCRIPTORS  13
++
++#if !defined(MDEPKG_NDEBUG)
++STATIC CONST CHAR8 *gTblAttrDesc[] = {
++  "UNCACHED_UNBUFFERED          ",
++  "NONSECURE_UNCACHED_UNBUFFERED",
++  "WRITE_BACK                   ",
++  "NONSECURE_WRITE_BACK         ",
++  "WB_NONSHAREABLE              ",
++  "NONSECURE_WB_NONSHAREABLE    ",
++  "WRITE_THROUGH                ",
++  "NONSECURE_WRITE_THROUGH      ",
++  "DEVICE                       ",
++  "NONSECURE_DEVICE             "
++};
++#endif
++
++#define LOG_MEM(desc) DEBUG ((                                              \
++                        DEBUG_INFO,                                         \
++                        desc,                                               \
++                        VirtualMemoryTable[Index].PhysicalBase,             \
++                        (VirtualMemoryTable[Index].PhysicalBase +           \
++                         VirtualMemoryTable[Index].Length - 1),             \
++                        VirtualMemoryTable[Index].Length,                   \
++                        gTblAttrDesc[VirtualMemoryTable[Index].Attributes]  \
++                        ));
++
++/**
++  Returns the Virtual Memory Map of the platform.
++
++  This Virtual Memory Map is used by MemoryInitPei Module to initialize the MMU
++  on your platform.
++
++  @param[out] VirtualMemoryMap Array of ARM_MEMORY_REGION_DESCRIPTOR describing
++                               a Physical-to-Virtual Memory mapping. This array
++                               must be ended by a zero-filled entry.
++**/
++VOID
++ArmPlatformGetVirtualMemoryMap (
++  OUT ARM_MEMORY_REGION_DESCRIPTOR **VirtualMemoryMap
++  )
++{
++  UINTN                           Index;
++  ARM_MEMORY_REGION_DESCRIPTOR    *VirtualMemoryTable;
++
++  Index = 0;
++
++  VirtualMemoryTable = AllocatePool (sizeof (ARM_MEMORY_REGION_DESCRIPTOR) *
++                         MAX_VIRTUAL_MEMORY_MAP_DESCRIPTORS);
++  if (VirtualMemoryTable == NULL) {
++    return;
++  }
++
++  DEBUG ((
++    DEBUG_INFO,
++    " Memory Map\n----------------------------------------------------------\n"
++    ));
++  DEBUG ((
++    DEBUG_INFO,
++    "Description                   :        START       -        END         " \
++    "[        SIZE        ] {              ATTR             }\n"
++    ));
++
++  // SubSystem Peripherals - Generic Watchdog
++  VirtualMemoryTable[Index].PhysicalBase    = TC_GENERIC_WDOG_BASE;
++  VirtualMemoryTable[Index].VirtualBase     = TC_GENERIC_WDOG_BASE;
++  VirtualMemoryTable[Index].Length          = TC_GENERIC_WDOG_SZ;
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++  LOG_MEM ("Generic Watchdog                : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // SubSystem Peripherals - GIC-600
++  VirtualMemoryTable[++Index].PhysicalBase  = TC_GIC_BASE;
++  VirtualMemoryTable[Index].VirtualBase     = TC_GIC_BASE;
++  VirtualMemoryTable[Index].Length          = TC_GIC_SZ;
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++  LOG_MEM ("GIC-600                         : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // SubSystem Peripherals - GICR-600
++  VirtualMemoryTable[++Index].PhysicalBase  = TC_GICR_BASE;
++  VirtualMemoryTable[Index].VirtualBase     = TC_GICR_BASE;
++  VirtualMemoryTable[Index].Length          = TC_GICR_SZ;
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++  LOG_MEM ("GICR-600                        : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // SubSystem non-secure SRAM
++  VirtualMemoryTable[++Index].PhysicalBase  = TC_NON_SECURE_SRAM_BASE;
++  VirtualMemoryTable[Index].VirtualBase     = TC_NON_SECURE_SRAM_BASE;
++  VirtualMemoryTable[Index].Length          = TC_NON_SECURE_SRAM_SZ;
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED;
++  LOG_MEM ("non-secure SRAM                 : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // SubSystem Pheripherals - UART0
++  VirtualMemoryTable[++Index].PhysicalBase  = TC_UART0_BASE;
++  VirtualMemoryTable[Index].VirtualBase     = TC_UART0_BASE;
++  VirtualMemoryTable[Index].Length          = TC_UART0_SZ;
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++  LOG_MEM ("UART0                           : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // Sub System Peripherals - Counter
++  VirtualMemoryTable[++Index].PhysicalBase  = FixedPcdGet32 (PcdTimerCounterReadBase);
++  VirtualMemoryTable[Index].VirtualBase     = FixedPcdGet32 (PcdTimerCounterReadBase);
++  VirtualMemoryTable[Index].Length          = FixedPcdGet32 (PcdTimerCounterReadSize);
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++
++  // Sub System Peripherals - Timer Control
++  VirtualMemoryTable[++Index].PhysicalBase  = FixedPcdGet32 (PcdTimerControlBase);
++  VirtualMemoryTable[Index].VirtualBase     = FixedPcdGet32 (PcdTimerControlBase);
++  VirtualMemoryTable[Index].Length          = FixedPcdGet32 (PcdTimerControlSize);
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++
++  // Sub System Peripherals - Timer Base0
++  VirtualMemoryTable[++Index].PhysicalBase  = FixedPcdGet32 (PcdTimerBase0Base);
++  VirtualMemoryTable[Index].VirtualBase     = FixedPcdGet32 (PcdTimerBase0Base);
++  VirtualMemoryTable[Index].Length          = FixedPcdGet32 (PcdTimerBase0Size);
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++
++  // DDR Primary
++  VirtualMemoryTable[++Index].PhysicalBase  = PcdGet64 (PcdSystemMemoryBase);
++  VirtualMemoryTable[Index].VirtualBase     = PcdGet64 (PcdSystemMemoryBase);
++  VirtualMemoryTable[Index].Length          = PcdGet64 (PcdSystemMemorySize);
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK;
++  LOG_MEM ("DDR Primary                     : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // Expansion Peripherals
++  VirtualMemoryTable[++Index].PhysicalBase  = TC_EXP_PERIPH_BASE;
++  VirtualMemoryTable[Index].VirtualBase     = TC_EXP_PERIPH_BASE;
++  VirtualMemoryTable[Index].Length          = TC_EXP_PERIPH_BASE_SZ;
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++  LOG_MEM ("Expansion Peripherals           : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // Expansion Peripherals
++  VirtualMemoryTable[++Index].PhysicalBase  = FixedPcdGet32 (PcdLan91xBaseAddress);
++  VirtualMemoryTable[Index].VirtualBase     = FixedPcdGet32 (PcdLan91xBaseAddress);
++  VirtualMemoryTable[Index].Length          = FixedPcdGet32 (PcdLan91xSize);
++  VirtualMemoryTable[Index].Attributes      = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
++  LOG_MEM ("SMC91xx           : 0x%016lx - 0x%016lx [ 0x%016lx ] { %a }\n");
++
++  // End of Table
++  VirtualMemoryTable[++Index].PhysicalBase  = 0;
++  VirtualMemoryTable[Index].VirtualBase     = 0;
++  VirtualMemoryTable[Index].Length          = 0;
++  VirtualMemoryTable[Index].Attributes      = (ARM_MEMORY_REGION_ATTRIBUTES)0;
++
++  ASSERT ((Index) < MAX_VIRTUAL_MEMORY_MAP_DESCRIPTORS);
++  DEBUG ((DEBUG_INIT, "Virtual Memory Table setup complete.\n"));
++
++  *VirtualMemoryMap = VirtualMemoryTable;
++}
+-- 
+2.34.1
+

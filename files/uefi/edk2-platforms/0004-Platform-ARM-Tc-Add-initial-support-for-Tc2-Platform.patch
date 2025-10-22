@@ -1,0 +1,750 @@
+From 9d0e209d4e8d3b8f8957a621605feb6418187a20 Mon Sep 17 00:00:00 2001
+From: Prabin CA <prabin.ca@arm.com>
+Date: Mon, 15 Jan 2024 18:56:28 +0530
+Subject: [PATCH 4/4] Platform/ARM/Tc: Add initial support for Tc2 Platform
+
+The TC2 fixed virtual platform simulates 8 CPUs and 8GB of RAM.
+Add initial support for this platform by adding the required platform
+build configuration files.
+
+Signed-off-by: Prabin CA <prabin.ca@arm.com>
+Change-Id: I80fac9e40e346567c1829d464b4fee49d0188fc8
+---
+ Platform/ARM/Tc/Tc.dec          |  69 ++++++++
+ Platform/ARM/Tc/Tc.dsc.inc      | 240 ++++++++++++++++++++++++++
+ Platform/ARM/Tc/Tc.fdf          | 295 ++++++++++++++++++++++++++++++++
+ Platform/ARM/Tc/Tc2/Tc2.dsc     |  80 +++++++++
+ Platform/ARM/Tc/Tc2/Tc2.fdf.inc |   9 +
+ 5 files changed, 693 insertions(+)
+ create mode 100644 Platform/ARM/Tc/Tc.dec
+ create mode 100644 Platform/ARM/Tc/Tc.dsc.inc
+ create mode 100644 Platform/ARM/Tc/Tc.fdf
+ create mode 100644 Platform/ARM/Tc/Tc2/Tc2.dsc
+ create mode 100644 Platform/ARM/Tc/Tc2/Tc2.fdf.inc
+
+diff --git a/Platform/ARM/Tc/Tc.dec b/Platform/ARM/Tc/Tc.dec
+new file mode 100644
+index 00000000..4d9d8a85
+--- /dev/null
++++ b/Platform/ARM/Tc/Tc.dec
+@@ -0,0 +1,69 @@
++## @file
++#  Describes the Tc configuration.
++#
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++
++[Defines]
++  DEC_SPECIFICATION              = 0x0001001A
++  PACKAGE_NAME                   = Tc
++  PACKAGE_GUID                   = B09A2C11-7864-CB1D-869E-03EE2AD79289
++  PACKAGE_VERSION                = 0.1
++
++################################################################################
++#
++# Include Section - list of Include Paths that are provided by this package.
++#                   Comments are used for Keywords and Module Types.
++#
++# Supported Module Types:
++#  BASE SEC PEI_CORE PEIM DXE_CORE DXE_DRIVER DXE_RUNTIME_DRIVER DXE_SMM_DRIVER DXE_SAL_DRIVER UEFI_DRIVER UEFI_APPLICATION
++#
++################################################################################
++[Includes.common]
++  Include           # Root include for the pakage
++
++[LibraryClasses]
++  ArmPlatformLib|Silicon/ARM/NeoverseN1Soc/Library/PlatformLib/PlatformLib.inf
++
++[Guids.common]
++  gArmTcAcpiTablesGuid = { 0xd612719a, 0x0adf, 0x538c, { 0x9d, 0xed, 0x35, 0xab, 0x4f, 0x60, 0x20, 0x7e } }
++  gArmTcTokenSpaceGuid =  { 0x0A3C3A78, 0xA56F, 0x4789, { 0x83, 0xB4, 0xCD, 0x29, 0x69, 0x91, 0x87, 0x71 } }
++
++[PcdsFeatureFlag.common]
++  gArmTcTokenSpaceGuid.PcdVirtioBlkSupported|FALSE|BOOLEAN|0x00000001
++  gArmTcTokenSpaceGuid.PcdVirtioNetSupported|FALSE|BOOLEAN|0x0000002
++  gArmTcTokenSpaceGuid.PcdRamDiskSupported|FALSE|BOOLEAN|0x0000003
++
++[PcdsFixedAtBuild]
++  # ramdisk
++  gArmTcTokenSpaceGuid.PcdRamDiskBase|0x88000000|UINT32|0x00000004
++  gArmTcTokenSpaceGuid.PcdRamDiskSize|0x18000000|UINT32|0x00000005
++  # Virtio Block device
++  gArmTcTokenSpaceGuid.PcdVirtioBlkBaseAddress|0x00000000|UINT32|0x00000006
++  gArmTcTokenSpaceGuid.PcdVirtioBlkSize|0x00000000|UINT32|0x00000007
++  gArmTcTokenSpaceGuid.PcdVirtioBlkInterrupt|0x00000000|UINT32|0x00000008
++  # Virtio Net device\r
++  gArmTcTokenSpaceGuid.PcdVirtioNetBaseAddress|0x00000000|UINT32|0x0000009
++  gArmTcTokenSpaceGuid.PcdVirtioNetSize|0x00000000|UINT32|0x000000A
++  gArmTcTokenSpaceGuid.PcdVirtioNetInterrupt|0x00000000|UINT32|0x000000B
++
++  #SMC91xx
++  gArmTcTokenSpaceGuid.PcdLan91xBaseAddress|0x00000000|UINT32|0x000000C
++  gArmTcTokenSpaceGuid.PcdLan91xSize|0x00000000|UINT32|0x000000D
++  gArmTcTokenSpaceGuid.PcdLan91xInterrupt|0x00000000|UINT32|0x000000E
++
++  # Counter, Timer and Watchdog
++  gArmTcTokenSpaceGuid.PcdGtFrame0Gsiv|0|UINT32|0x0000000F
++  gArmTcTokenSpaceGuid.PcdGtFrame1Gsiv|0|UINT32|0x00000010
++  gArmTcTokenSpaceGuid.PcdTimerBase0Base|0|UINT32|0x00000011
++  gArmTcTokenSpaceGuid.PcdTimerBase0Size|0|UINT32|0x00000012
++  gArmTcTokenSpaceGuid.PcdTimerControlBase|0|UINT32|0x00000013
++  gArmTcTokenSpaceGuid.PcdTimerControlSize|0|UINT32|0x00000014
++  gArmTcTokenSpaceGuid.PcdTimerCounterReadBase|0|UINT32|0x00000015
++  gArmTcTokenSpaceGuid.PcdTimerCounterReadSize|0|UINT32|0x00000016
++  gArmTcTokenSpaceGuid.PcdWdogBase|0|UINT32|0x00000017
++  gArmTcTokenSpaceGuid.PcdWdogSize|0|UINT32|0x00000018
++  gArmTcTokenSpaceGuid.PcdWdogWS0Gsiv|0|UINT32|0x00000019
++  gArmTcTokenSpaceGuid.PcdWdogWS1Gsiv|0|UINT32|0x00000020
+diff --git a/Platform/ARM/Tc/Tc.dsc.inc b/Platform/ARM/Tc/Tc.dsc.inc
+new file mode 100644
+index 00000000..12daad64
+--- /dev/null
++++ b/Platform/ARM/Tc/Tc.dsc.inc
+@@ -0,0 +1,240 @@
++## @file
++# Component Description File for Tc
++#
++# This provides platform specific component descriptions and libraries that
++# conform to EFI/Framework standards.
++#
++# Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++# SPDX-License-Identifier: BSD-2-Clause-Patent
++#
++##
++
++[LibraryClasses.common]
++  ArmLib|ArmPkg/Library/ArmLib/ArmBaseLib.inf
++  ArmMmuLib|ArmPkg/Library/ArmMmuLib/ArmMmuBaseLib.inf
++  ArmPlatformLib|Platform/ARM/Tc/Library/PlatformLib/PlatformLib.inf
++  BasePathLib|ShellPkg/Library/UefiShellLib/UefiShellLib.inf
++  HobLib|MdePkg/Library/DxeHobLib/DxeHobLib.inf
++  TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
++  UefiUsbLib|MdePkg/Library/UefiUsbLib/UefiUsbLib.inf
++  ImagePropertiesRecordLib|MdeModulePkg/Library/ImagePropertiesRecordLib/ImagePropertiesRecordLib.inf
++
++  # file explorer library support
++  FileExplorerLib|MdeModulePkg/Library/FileExplorerLib/FileExplorerLib.inf
++
++  # Virtio Support
++  VirtioLib|OvmfPkg/Library/VirtioLib/VirtioLib.inf
++  VirtioMmioDeviceLib|OvmfPkg/Library/VirtioMmioDeviceLib/VirtioMmioDeviceLib.inf
++  FileExplorerLib|MdeModulePkg/Library/FileExplorerLib/FileExplorerLib.inf
++  OrderedCollectionLib|MdePkg/Library/BaseOrderedCollectionRedBlackTreeLib/BaseOrderedCollectionRedBlackTreeLib.inf
++
++[LibraryClasses.common.SEC]
++  HobLib|MdePkg/Library/PeiHobLib/PeiHobLib.inf
++  MemoryAllocationLib|MdePkg/Library/PeiMemoryAllocationLib/PeiMemoryAllocationLib.inf
++  PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
++  PeiServicesLib|MdePkg/Library/PeiServicesLib/PeiServicesLib.inf
++  PeiServicesTablePointerLib|ArmPkg/Library/PeiServicesTablePointerLib/PeiServicesTablePointerLib.inf
++
++[LibraryClasses.common.PEI_CORE, LibraryClasses.common.PEIM]
++  BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
++  HobLib|MdePkg/Library/PeiHobLib/PeiHobLib.inf
++  MemoryAllocationLib|MdePkg/Library/PeiMemoryAllocationLib/PeiMemoryAllocationLib.inf
++  PcdLib|MdePkg/Library/PeiPcdLib/PeiPcdLib.inf
++  PeiServicesLib|MdePkg/Library/PeiServicesLib/PeiServicesLib.inf
++  PeiServicesTablePointerLib|ArmPkg/Library/PeiServicesTablePointerLib/PeiServicesTablePointerLib.inf
++  ReportStatusCodeLib|MdePkg/Library/BaseReportStatusCodeLibNull/BaseReportStatusCodeLibNull.inf
++
++[LibraryClasses.common.PEI_CORE]
++  PeiCoreEntryPoint|MdePkg/Library/PeiCoreEntryPoint/PeiCoreEntryPoint.inf
++
++[LibraryClasses.common.PEIM]
++  PeimEntryPoint|MdePkg/Library/PeimEntryPoint/PeimEntryPoint.inf
++
++[LibraryClasses.common.DXE_CORE]
++  DxeCoreEntryPoint|MdePkg/Library/DxeCoreEntryPoint/DxeCoreEntryPoint.inf
++  HobLib|MdePkg/Library/DxeCoreHobLib/DxeCoreHobLib.inf
++  MemoryAllocationLib|MdeModulePkg/Library/DxeCoreMemoryAllocationLib/DxeCoreMemoryAllocationLib.inf
++  PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
++
++[LibraryClasses.common.DXE_DRIVER]
++  FdtLib|EmbeddedPkg/Library/FdtLib/FdtLib.inf
++
++[LibraryClasses.common.DXE_RUNTIME_DRIVER]
++  BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
++  HobLib|MdePkg/Library/DxeHobLib/DxeHobLib.inf
++!if $(TARGET) != RELEASE
++  DebugLib|MdePkg/Library/DxeRuntimeDebugLibSerialPort/DxeRuntimeDebugLibSerialPort.inf
++!endif
++
++[LibraryClasses.common.UEFI_DRIVER, LibraryClasses.common.UEFI_APPLICATION, LibraryClasses.common.DXE_RUNTIME_DRIVER, LibraryClasses.common.DXE_DRIVER]
++  PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
++
++################################################################################
++#
++# Pcd Section - list of all EDK II PCD Entries defined by this Platform
++#
++################################################################################
++
++[PcdsFeatureFlag.common]
++  gArmTcTokenSpaceGuid.PcdRamDiskSupported|TRUE
++
++[PcdsFixedAtBuild.common]
++  gArmTokenSpaceGuid.PcdVFPEnabled|1
++
++  # RAM Disk
++  gArmTcTokenSpaceGuid.PcdRamDiskBase|0x88000000
++  gArmTcTokenSpaceGuid.PcdRamDiskSize|0x18000000
++
++  # Stacks for MPCores in Normal World
++  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0x80000000
++  gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x40000
++  gArmPlatformTokenSpaceGuid.PcdCPUCoreSecondaryStackSize|0x0
++
++  # System Memory (2GB) - Reserved Secure Memory
++  gArmTokenSpaceGuid.PcdSystemMemoryBase|0x80000000
++  gArmTokenSpaceGuid.PcdSystemMemorySize|(0x7d000000)
++
++  # Counter, Timer and Watchdog
++  gArmTcTokenSpaceGuid.PcdTimerBase0Base|0x2A830000
++  gArmTcTokenSpaceGuid.PcdTimerBase0Size|0x00010000
++  gArmTcTokenSpaceGuid.PcdTimerControlBase|0x2A810000
++  gArmTcTokenSpaceGuid.PcdTimerControlSize|0x00010000
++  gArmTcTokenSpaceGuid.PcdTimerCounterReadBase|0x2A800000
++  gArmTcTokenSpaceGuid.PcdTimerCounterReadSize|0x00010000
++  gArmTcTokenSpaceGuid.PcdWdogBase|0x2A440000
++  gArmTcTokenSpaceGuid.PcdWdogSize|0x00020000
++
++  # Timer & Watchdog interrupts
++  gArmTcTokenSpaceGuid.PcdGtFrame0Gsiv|92
++  gArmTcTokenSpaceGuid.PcdGtFrame1Gsiv|91
++  gArmTcTokenSpaceGuid.PcdWdogWS0Gsiv|93
++  gArmTcTokenSpaceGuid.PcdWdogWS1Gsiv|94
++
++  # GIC Base Addresses
++  gArmTokenSpaceGuid.PcdGicInterruptInterfaceBase|0x2C010000
++  gArmTokenSpaceGuid.PcdGicDistributorBase|0x30000000
++  gArmTokenSpaceGuid.PcdGicRedistributorsBase|0x30080000
++
++  # PL011 - Serial Terminal
++  gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase|0x2A400000
++  gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|115200
++  gEfiMdePkgTokenSpaceGuid.PcdUartDefaultReceiveFifoDepth|0
++  gArmPlatformTokenSpaceGuid.PL011UartClkInHz|50000000
++  gArmPlatformTokenSpaceGuid.PL011UartInterrupt|95
++
++  # PL011 Serial Debug UART (DBG2)
++  gArmPlatformTokenSpaceGuid.PcdSerialDbgRegisterBase|gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase
++  gArmPlatformTokenSpaceGuid.PcdSerialDbgUartBaudRate|gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate
++  gArmPlatformTokenSpaceGuid.PcdSerialDbgUartClkInHz|50000000
++
++  # SBSA Watchdog
++  gArmTokenSpaceGuid.PcdGenericWatchdogEl2IntrNum|93
++
++  # PL031 RealTimeClock
++  gArmPlatformTokenSpaceGuid.PcdPL031RtcBase|0x1C170000
++
++  # ARM OS Loader
++  gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut|0
++
++  # ARM Architectural Timer Frequency
++  gArmTokenSpaceGuid.PcdArmArchTimerFreqInHz|100000000
++  gEmbeddedTokenSpaceGuid.PcdMetronomeTickPeriod|1000
++  gEmbeddedTokenSpaceGuid.PcdTimerPeriod|1000
++
++  # ARM Cores and Clusters
++  gArmPlatformTokenSpaceGuid.PcdCoreCount|8
++  gArmPlatformTokenSpaceGuid.PcdClusterCount|1
++
++  # ACPI Table Version
++  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiExposedTableVersions|0x20
++
++  # Runtime Variable storage
++  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvStoreReserved|0
++  gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE
++  gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
++  gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
++
++################################################################################
++#
++# Components Section - list of all EDK II Modules needed by this Platform
++#
++################################################################################
++[Components.common]
++  # PEI Phase modules
++  ArmPkg/Drivers/CpuPei/CpuPei.inf
++  ArmPlatformPkg/MemoryInitPei/MemoryInitPeim.inf
++  ArmPlatformPkg/PrePeiCore/PrePeiCoreUniCore.inf
++  ArmPlatformPkg/PlatformPei/PlatformPeim.inf
++  MdeModulePkg/Core/Pei/PeiMain.inf
++  MdeModulePkg/Universal/PCD/Pei/Pcd.inf {
++    <LibraryClasses>
++      PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
++  }
++  MdeModulePkg/Universal/Variable/Pei/VariablePei.inf
++  MdeModulePkg/Core/DxeIplPeim/DxeIpl.inf {
++    <LibraryClasses>
++      NULL|MdeModulePkg/Library/LzmaCustomDecompressLib/LzmaCustomDecompressLib.inf
++  }
++
++  # DXE
++  MdeModulePkg/Core/Dxe/DxeMain.inf {
++    <LibraryClasses>
++      NULL|MdeModulePkg/Library/DxeCrc32GuidedSectionExtractLib/DxeCrc32GuidedSectionExtractLib.inf
++    <PcdsFixedAtBuild>
++      gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|0x8000000F
++  }
++
++  # Architectural Protocols
++  ArmPkg/Drivers/CpuDxe/CpuDxe.inf
++  ArmPkg/Drivers/ArmGic/ArmGicDxe.inf
++  ArmPkg/Drivers/TimerDxe/TimerDxe.inf
++  ArmPkg/Drivers/GenericWatchdogDxe/GenericWatchdogDxe.inf
++  EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
++  MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
++  MdeModulePkg/Universal/Metronome/Metronome.inf
++  MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
++  MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
++  MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
++  MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
++  MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
++  MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
++  MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
++  MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
++  MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
++  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf {
++    <LibraryClasses>
++      NULL|MdeModulePkg/Library/VarCheckUefiLib/VarCheckUefiLib.inf
++      BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
++  }
++
++  # ACPI Support
++  MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
++  MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
++
++  # Human Interface Support
++  MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
++
++  # FAT filesystem + GPT/MBR partitioning
++  MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
++  MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
++  MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
++  FatPkg/EnhancedFatDxe/Fat.inf
++
++  # Bds
++  MdeModulePkg/Universal/BootManagerPolicyDxe/BootManagerPolicyDxe.inf
++  MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
++  MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
++  MdeModulePkg/Universal/DisplayEngineDxe/DisplayEngineDxe.inf
++  MdeModulePkg/Universal/SetupBrowserDxe/SetupBrowserDxe.inf
++  MdeModulePkg/Application/UiApp/UiApp.inf {
++    <LibraryClasses>
++      NULL|MdeModulePkg/Library/BootDiscoveryPolicyUiLib/BootDiscoveryPolicyUiLib.inf
++      NULL|MdeModulePkg/Library/DeviceManagerUiLib/DeviceManagerUiLib.inf
++      NULL|MdeModulePkg/Library/BootManagerUiLib/BootManagerUiLib.inf
++      NULL|MdeModulePkg/Library/BootMaintenanceManagerUiLib/BootMaintenanceManagerUiLib.inf
++      PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
++  }
++
++  # RAM Disk
++  MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
+diff --git a/Platform/ARM/Tc/Tc.fdf b/Platform/ARM/Tc/Tc.fdf
+new file mode 100644
+index 00000000..07b53977
+--- /dev/null
++++ b/Platform/ARM/Tc/Tc.fdf
+@@ -0,0 +1,295 @@
++## @file
++#  FDF file of Tc
++#
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++
++################################################################################
++#
++# FD Section
++# The [FD] Section is made up of the definition statements and a
++# description of what goes into  the Flash Device Image.  Each FD section
++# defines one flash "device" image.  A flash device image may be one of
++# the following: Removable media bootable image (like a boot floppy
++# image,) an Option ROM image (that would be "flashed" into an add-in
++# card,) a System "Flash"  image (that would be burned into a system's
++# flash) or an Update ("Capsule") image that will be used to update and
++# existing system flash.
++#
++################################################################################
++
++[FD.BL33_AP_UEFI]
++BaseAddress   = 0xE0000000|gArmTokenSpaceGuid.PcdFdBaseAddress  # The base address of the Firmware in NOR Flash.
++Size          = 0x00200000|gArmTokenSpaceGuid.PcdFdSize         # The size in bytes of the FLASH Device
++ErasePolarity = 1
++
++# This one is tricky, it must be: BlockSize * NumBlocks = Size
++BlockSize     = 0x00001000
++NumBlocks     = 0x200
++
++################################################################################
++#
++# Following are lists of FD Region layout which correspond to the locations of
++# different images within the flash device.
++#
++# Regions must be defined in ascending order and may not overlap.
++#
++# A Layout Region start with a eight digit hex offset (leading "0x" required)
++# followed by the pipe "|" character, followed by the size of the region, also
++# in hex with the leading "0x" characters. Like:
++# Offset|Size
++# PcdOffsetCName|PcdSizeCName
++# RegionType <FV, DATA, or FILE>
++#
++################################################################################
++
++0x00000000|0x00200000
++gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
++FV = FVMAIN_COMPACT
++
++
++################################################################################
++#
++# FV Section
++#
++# [FV] section is used to define what components or modules are placed within a
++# flash device file. This section also defines order the components and modules
++# are positioned within the image. The [FV] section consists of define
++# statements, set statements and module statements.
++#
++################################################################################
++
++[FV.FvMain]
++BlockSize          = 0x40
++NumBlocks          = 0         # This FV gets compressed so make it just big enough
++FvAlignment        = 8         # FV alignment and FV attributes setting.
++ERASE_POLARITY     = 1
++MEMORY_MAPPED      = TRUE
++STICKY_WRITE       = TRUE
++LOCK_CAP           = TRUE
++LOCK_STATUS        = TRUE
++WRITE_DISABLED_CAP = TRUE
++WRITE_ENABLED_CAP  = TRUE
++WRITE_STATUS       = TRUE
++WRITE_LOCK_CAP     = TRUE
++WRITE_LOCK_STATUS  = TRUE
++READ_DISABLED_CAP  = TRUE
++READ_ENABLED_CAP   = TRUE
++READ_STATUS        = TRUE
++READ_LOCK_CAP      = TRUE
++READ_LOCK_STATUS   = TRUE
++
++  INF MdeModulePkg/Core/Dxe/DxeMain.inf
++
++  # PI DXE Drivers producing Architectural Protocols (EFI Services)
++  INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
++  INF EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
++  INF MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
++  INF MdeModulePkg/Universal/Metronome/Metronome.inf
++  INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
++  INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
++  INF MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
++  INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
++  INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
++
++  # ACPI Support
++  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
++
++  !include $(BOARD_DXE_FV_COMPONENTS)
++
++  # Human Interface Support
++  INF MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
++
++  # Multiple Console IO support
++  INF MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
++  INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
++
++  INF ArmPkg/Drivers/ArmGic/ArmGicDxe.inf
++  INF ArmPkg/Drivers/GenericWatchdogDxe/GenericWatchdogDxe.inf
++  INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
++
++  INF OvmfPkg/VirtioBlkDxe/VirtioBlk.inf
++
++  # Networking stack
++  !include NetworkPkg/Network.fdf.inc
++  INF OvmfPkg/VirtioNetDxe/VirtioNet.inf
++
++  INF Platform/ARM/Drivers/BootMonFs/BootMonFs.inf
++  INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
++
++  # FAT filesystem + GPT/MBR partitioning
++  INF FatPkg/EnhancedFatDxe/Fat.inf
++  INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
++  INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
++  INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
++
++  # FV FileSystem
++  INF MdeModulePkg/Universal/FvSimpleFileSystemDxe/FvSimpleFileSystemDxe.inf
++  INF MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
++
++  # UEFI applications
++  INF  ShellPkg/Application/Shell/Shell.inf
++
++  # Platform driver
++  INF Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf
++
++  # Bds
++  INF MdeModulePkg/Universal/BootManagerPolicyDxe/BootManagerPolicyDxe.inf
++  INF MdeModulePkg/Application/UiApp/UiApp.inf
++  INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
++  INF MdeModulePkg/Universal/DisplayEngineDxe/DisplayEngineDxe.inf
++  INF MdeModulePkg/Universal/SetupBrowserDxe/SetupBrowserDxe.inf
++  INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
++
++[FV.FVMAIN_COMPACT]
++FvAlignment        = 8
++BlockSize          = 0x1000
++NumBlocks          = 0x200
++ERASE_POLARITY     = 1
++MEMORY_MAPPED      = TRUE
++STICKY_WRITE       = TRUE
++LOCK_CAP           = TRUE
++LOCK_STATUS        = TRUE
++WRITE_DISABLED_CAP = TRUE
++WRITE_ENABLED_CAP  = TRUE
++WRITE_STATUS       = TRUE
++WRITE_LOCK_CAP     = TRUE
++WRITE_LOCK_STATUS  = TRUE
++READ_DISABLED_CAP  = TRUE
++READ_ENABLED_CAP   = TRUE
++READ_STATUS        = TRUE
++READ_LOCK_CAP      = TRUE
++READ_LOCK_STATUS   = TRUE
++
++  INF ArmPkg/Drivers/CpuPei/CpuPei.inf
++  INF ArmPlatformPkg/MemoryInitPei/MemoryInitPeim.inf
++  INF ArmPlatformPkg/PlatformPei/PlatformPeim.inf
++  INF ArmPlatformPkg/PrePeiCore/PrePeiCoreUniCore.inf
++  INF MdeModulePkg/Core/DxeIplPeim/DxeIpl.inf
++  INF MdeModulePkg/Core/Pei/PeiMain.inf
++  INF MdeModulePkg/Universal/PCD/Pei/Pcd.inf
++  INF MdeModulePkg/Universal/Variable/Pei/VariablePei.inf
++
++  FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
++    SECTION GUIDED EE4E5898-3914-4259-9D6E-DC7BD79403CF PROCESSING_REQUIRED = TRUE {
++      SECTION FV_IMAGE = FVMAIN
++    }
++  }
++
++
++################################################################################
++#
++# Rules are use with the [FV] section's module INF type to define
++# how an FFS file is created for a given INF file. The following Rule are the default
++# rules for the different module type. User can add the customized rules to define the
++# content of the FFS file.
++#
++################################################################################
++
++
++############################################################################
++# Example of a DXE_DRIVER FFS file with a Checksum encapsulation section   #
++############################################################################
++#
++#[Rule.Common.DXE_DRIVER]
++#  FILE DRIVER = $(NAMED_GUID) {
++#    DXE_DEPEX    DXE_DEPEX               Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
++#    COMPRESS PI_STD {
++#      GUIDED {
++#        PE32     PE32                    $(INF_OUTPUT)/$(MODULE_NAME).efi
++#        UI       STRING="$(MODULE_NAME)" Optional
++#        VERSION  STRING="$(INF_VERSION)" Optional BUILD_NUM=$(BUILD_NUMBER)
++#      }
++#    }
++#  }
++#
++############################################################################
++
++#
++# These SEC rules are used for ArmPlatformPkg/PrePeiCore module.
++# ArmPlatformPkg/PrePeiCore is declared as a SEC module to make GenFv patch
++# the UEFI Firmware to jump to ArmPlatformPkg/PrePeiCore entrypoint
++#
++
++[Rule.Common.SEC]
++  FILE SEC = $(NAMED_GUID) RELOCS_STRIPPED FIXED {
++    TE  TE Align = Auto                 $(INF_OUTPUT)/$(MODULE_NAME).efi
++  }
++
++[Rule.Common.PEI_CORE]
++  FILE PEI_CORE = $(NAMED_GUID) FIXED {
++    TE  TE Align = Auto                 $(INF_OUTPUT)/$(MODULE_NAME).efi
++    UI  STRING ="$(MODULE_NAME)" Optional
++  }
++
++[Rule.Common.PEIM]
++  FILE PEIM = $(NAMED_GUID) FIXED {
++     PEI_DEPEX PEI_DEPEX Optional       $(INF_OUTPUT)/$(MODULE_NAME).depex
++     TE  TE Align = Auto                $(INF_OUTPUT)/$(MODULE_NAME).efi
++     UI  STRING="$(MODULE_NAME)" Optional
++  }
++
++[Rule.Common.PEIM.TIANOCOMPRESSED]
++  FILE PEIM = $(NAMED_GUID) DEBUG_MYTOOLS_IA32 {
++    PEI_DEPEX PEI_DEPEX Optional        $(INF_OUTPUT)/$(MODULE_NAME).depex
++    GUIDED A31280AD-481E-41B6-95E8-127F4C984779 PROCESSING_REQUIRED = TRUE {
++      PE32      PE32                    $(INF_OUTPUT)/$(MODULE_NAME).efi
++      UI        STRING="$(MODULE_NAME)" Optional
++    }
++  }
++
++[Rule.Common.DXE_CORE]
++  FILE DXE_CORE = $(NAMED_GUID) {
++    PE32     PE32                       $(INF_OUTPUT)/$(MODULE_NAME).efi
++    UI       STRING="$(MODULE_NAME)" Optional
++  }
++
++[Rule.Common.UEFI_DRIVER]
++  FILE DRIVER = $(NAMED_GUID) {
++    DXE_DEPEX    DXE_DEPEX              Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
++    PE32         PE32                   $(INF_OUTPUT)/$(MODULE_NAME).efi
++    UI           STRING="$(MODULE_NAME)" Optional
++  }
++
++[Rule.Common.DXE_DRIVER]
++  FILE DRIVER = $(NAMED_GUID) {
++    DXE_DEPEX    DXE_DEPEX              Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
++    PE32         PE32                   $(INF_OUTPUT)/$(MODULE_NAME).efi
++    UI           STRING="$(MODULE_NAME)" Optional
++  }
++
++[Rule.Common.DXE_RUNTIME_DRIVER]
++  FILE DRIVER = $(NAMED_GUID) {
++    DXE_DEPEX    DXE_DEPEX              Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
++    PE32         PE32                   $(INF_OUTPUT)/$(MODULE_NAME).efi
++    UI           STRING="$(MODULE_NAME)" Optional
++  }
++
++[Rule.Common.UEFI_APPLICATION]
++  FILE APPLICATION = $(NAMED_GUID) {
++    UI     STRING ="$(MODULE_NAME)" Optional
++    PE32   PE32                         $(INF_OUTPUT)/$(MODULE_NAME).efi
++  }
++
++[Rule.Common.UEFI_DRIVER.BINARY]
++  FILE DRIVER = $(NAMED_GUID) {
++    DXE_DEPEX DXE_DEPEX Optional      |.depex
++    PE32      PE32                    |.efi
++    UI        STRING="$(MODULE_NAME)" Optional
++    VERSION   STRING="$(INF_VERSION)" Optional BUILD_NUM=$(BUILD_NUMBER)
++  }
++
++[Rule.Common.UEFI_APPLICATION.BINARY]
++  FILE APPLICATION = $(NAMED_GUID) {
++    PE32      PE32                    |.efi
++    UI        STRING="$(MODULE_NAME)" Optional
++    VERSION   STRING="$(INF_VERSION)" Optional BUILD_NUM=$(BUILD_NUMBER)
++  }
++
++[Rule.Common.USER_DEFINED.ACPITABLE]
++    FILE FREEFORM = $(NAMED_GUID) {
++    RAW ACPI               |.acpi
++    RAW ASL                |.aml
++  }
+diff --git a/Platform/ARM/Tc/Tc2/Tc2.dsc b/Platform/ARM/Tc/Tc2/Tc2.dsc
+new file mode 100644
+index 00000000..9710c266
+--- /dev/null
++++ b/Platform/ARM/Tc/Tc2/Tc2.dsc
+@@ -0,0 +1,80 @@
++## @file
++#  Component description file for Tc2 Platform
++#
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++[Defines]
++  PLATFORM_NAME                  = Tc2
++  PLATFORM_GUID                  = D8195FFD-BAEF-3d5E-8A4B-4213B39CD14A
++  PLATFORM_VERSION               = 0.1
++  DSC_SPECIFICATION              = 0x0001001B
++!ifdef $(EDK2_OUT_DIR)
++  OUTPUT_DIRECTORY               = $(EDK2_OUT_DIR)
++!else
++  OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)
++!endif
++  SUPPORTED_ARCHITECTURES        = AARCH64
++  BUILD_TARGETS                  = NOOPT|DEBUG|RELEASE
++  SKUID_IDENTIFIER               = DEFAULT
++  FLASH_DEFINITION               = Platform/ARM/Tc/Tc.fdf
++  BOARD_DXE_FV_COMPONENTS        = Platform/ARM/Tc/Tc2/Tc2.fdf.inc
++  BUILD_NUMBER                   = 1
++
++  EDK2_ENABLE_SMSC_91X           = TRUE
++
++!include Platform/ARM/VExpressPkg/ArmVExpress.dsc.inc
++!include Platform/ARM/Tc/Tc.dsc.inc
++
++# include common/basic libraries from MdePkg.
++!include MdePkg/MdeLibs.dsc.inc
++
++[LibraryClasses.common]
++  # Virtio Support
++  VirtioLib|OvmfPkg/Library/VirtioLib/VirtioLib.inf
++  VirtioMmioDeviceLib|OvmfPkg/Library/VirtioMmioDeviceLib/VirtioMmioDeviceLib.inf
++  FileExplorerLib|MdeModulePkg/Library/FileExplorerLib/FileExplorerLib.inf
++  OrderedCollectionLib|MdePkg/Library/BaseOrderedCollectionRedBlackTreeLib/BaseOrderedCollectionRedBlackTreeLib.inf
++
++################################################################################
++#
++# Pcd Section - list of all EDK II PCD Entries defined by this Platform
++#
++################################################################################
++
++[PcdsFeatureFlag.common]
++  gArmTcTokenSpaceGuid.PcdVirtioBlkSupported|TRUE
++  gArmTcTokenSpaceGuid.PcdVirtioNetSupported|TRUE
++
++[PcdsFixedAtBuild.common]
++  # Virtio Disk
++  gArmTcTokenSpaceGuid.PcdVirtioBlkBaseAddress|0x1C130000
++  gArmTcTokenSpaceGuid.PcdVirtioBlkSize|0x10000
++  gArmTcTokenSpaceGuid.PcdVirtioBlkInterrupt|236
++
++  # Virtio Net
++  gArmTcTokenSpaceGuid.PcdVirtioNetBaseAddress|0x1C150000
++  gArmTcTokenSpaceGuid.PcdVirtioNetSize|0x10000
++  gArmTcTokenSpaceGuid.PcdVirtioNetInterrupt|237
++
++  #SMC91xx
++  gArmVExpressTokenSpaceGuid.PcdLan91xDxeBaseAddress|0x18000000
++  gArmTcTokenSpaceGuid.PcdLan91xBaseAddress|0x18000000
++  gArmTcTokenSpaceGuid.PcdLan91xSize|0x10000
++  gArmTcTokenSpaceGuid.PcdLan91xInterrupt|141
++
++################################################################################
++#
++# Components Section - list of all EDK II Modules needed by this Platform
++#
++################################################################################
++[Components.common]
++  OvmfPkg/VirtioBlkDxe/VirtioBlk.inf
++  OvmfPkg/VirtioNetDxe/VirtioNet.inf
++
++  # Platform driver
++  Platform/ARM/Tc/Drivers/PlatformDxe/PlatformDxeFvp.inf
++
++# Acpi Table
++  Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf
+diff --git a/Platform/ARM/Tc/Tc2/Tc2.fdf.inc b/Platform/ARM/Tc/Tc2/Tc2.fdf.inc
+new file mode 100644
+index 00000000..04eaefad
+--- /dev/null
++++ b/Platform/ARM/Tc/Tc2/Tc2.fdf.inc
+@@ -0,0 +1,9 @@
++#  Copyright (c) 2024, Arm Limited. All rights reserved.<BR>
++#
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++#
++
++# Per-platform additional content of the DXE phase firmware volume
++
++# ACPI support
++INF RuleOverride=ACPITABLE Platform/ARM/Tc/AcpiTables/Tc2AcpiTables.inf
+-- 
+2.34.1
+
